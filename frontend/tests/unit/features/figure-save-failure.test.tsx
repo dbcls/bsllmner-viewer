@@ -27,7 +27,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       const points = [{ year: 2020, count: 1, clauses: [] }]
       return ok({ datasetVersion: VERSION, q: null, populationQ: null, unit: "biosample", firstYear: 2020, lastYear: 2020, years: [2020], total: points, allEntries: points, series: [] })
     }
-    return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: 3, withoutTerm: null, elements: [element] })
+    return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: 3, withoutTerm: null, withoutTermClauses: [], elements: [element] })
   }
   return { ...original, api: { ...original.api, GET } }
 })

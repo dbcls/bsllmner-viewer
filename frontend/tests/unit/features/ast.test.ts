@@ -106,6 +106,7 @@ describe("clauseLabel", () => {
   it("uses labels, status names, organism names, and year ranges", () => {
     expect(clauseLabel({ field: "disease", value: "MONDO:1" }, { "MONDO:1": "breast cancer" })).toBe("breast cancer")
     expect(clauseLabel({ field: "disease", value: "MONDO:9" }, {})).toBe("MONDO:9")
+    expect(clauseLabel({ field: "disease", value: "no_term" }, {})).toBe("No term")
     expect(clauseLabel({ field: "disease_status", value: "no_value" }, {})).toBe("No value")
     expect(clauseLabel({ field: "organism_id", value: "9606" }, { "9606": "Homo sapiens" })).toBe("Homo sapiens")
     expect(clauseLabel({ field: "organism_id", value: "9606" }, {})).toBe("9606")

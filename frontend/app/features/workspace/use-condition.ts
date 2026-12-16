@@ -9,6 +9,9 @@ import type { Patch, WorkspaceState } from "./state"
 
 const NO_CLAUSES: Clause[] = []
 
+/** The mark after an element whose clauses the condition has. */
+export const IN_CONDITION = "✓ in condition"
+
 /** What the screen says when an operation on the condition fails. */
 export const UPDATE_FAILED = "Could not update the condition."
 

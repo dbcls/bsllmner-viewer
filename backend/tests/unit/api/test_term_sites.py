@@ -13,7 +13,7 @@ from bsllmner_viewer.api.term_sites import ontology_of, term_url
         ("CL:0000236", "https://www.ebi.ac.uk/ols4/ontologies/cl/classes?obo_id=CL:0000236"),
         ("UBERON:0002371", "https://www.ebi.ac.uk/ols4/ontologies/uberon/classes?obo_id=UBERON:0002371"),
         ("MONDO:0007254", "https://www.ebi.ac.uk/ols4/ontologies/mondo/classes?obo_id=MONDO:0007254"),
-        ("CHEBI:15422", "https://www.ebi.ac.uk/ols4/ontologies/chebi/classes?obo_id=CHEBI:15422"),
+        ("CHEBI:15422", "https://www.ebi.ac.uk/chebi/CHEBI:15422"),
         ("EFO:0001187", "https://www.ebi.ac.uk/ols4/ontologies/efo/classes?obo_id=EFO:0001187"),
     ],
 )

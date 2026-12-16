@@ -8,7 +8,7 @@ type Element = { value: string; label: string; clauses: Clause[]; count: number 
 
 type TermElement = Element & { countExact: number; countSelected: number; hasChildren: boolean; parents: string[] }
 
-export type Distribution = { q: string | null; populationQ: string | null; total: number; elements: TermElement[]; withoutTerm: number | null }
+export type Distribution = { q: string | null; populationQ: string | null; total: number; elements: TermElement[]; withoutTerm: number | null; withoutTermClauses: Clause[] }
 
 export type Crosstab = {
   q: string | null

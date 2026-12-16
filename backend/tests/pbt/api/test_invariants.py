@@ -192,7 +192,7 @@ def test_trend_year_range_returns_the_points_of_its_years_and_keeps_the_counts_a
 
 @settings(max_examples=30)
 @given(conditions, st.sampled_from(["cell_line", "disease", "tissue", "drug", "library_strategy", "organism_id"]))
-def test_default_elements_contain_every_value_the_condition_names(
+def test_default_elements_contain_every_element_the_condition_names_and_never_no_term(
     client: TestClient, ast: Node | None, dim: str
 ) -> None:
     body = client.get("/api/distribution", params={"field": dim, "q": condition_q(ast) or "", "limit": 1}).json()
@@ -203,7 +203,9 @@ def test_default_elements_contain_every_value_the_condition_names(
         leaves = conj["rules"] if conj.get("op") == "OR" else [conj]
         if all("rules" not in leaf and leaf.get("field") == dim for leaf in leaves):
             named |= {leaf["value"] for leaf in leaves if "value" in leaf}
-    assert named <= {e["value"] for e in body["elements"]}
+    elements = {e["value"] for e in body["elements"]}
+    assert named - {"no_term"} <= elements
+    assert "no_term" not in elements
 
 
 @settings(max_examples=20)
@@ -237,7 +239,7 @@ def test_term_hits_match_counts_in_the_population_of_their_field(
 
 @settings(max_examples=25)
 @given(conditions, st.sampled_from(sorted(ANNOTATED)), st.sampled_from(UNITS), st.booleans())
-def test_without_term_equals_the_population_without_a_mapped_value_of_the_field(
+def test_without_term_equals_the_population_and_its_clauses_and_the_population_without_a_mapped_value(
     client: TestClient, ast: Node | None, field: str, unit: str, excl: bool
 ) -> None:
     body = client.get(
@@ -246,6 +248,8 @@ def test_without_term_equals_the_population_without_a_mapped_value_of_the_field(
     ).json()
     pop = body["populationQ"]
     not_mapped = f"NOT {field}_status:mapped"
+    assert body["withoutTermClauses"] == [{"field": field, "value": "no_term"}]
+    assert body["withoutTerm"] == count(client, and_clauses(pop, body["withoutTermClauses"]), unit)
     assert body["withoutTerm"] == count(client, not_mapped if pop is None else f"({pop}) AND {not_mapped}", unit)
     if unit != "bioproject":
         with_term = count(client, and_clauses(pop, [{"field": f"{field}_status", "value": "mapped"}]), unit)

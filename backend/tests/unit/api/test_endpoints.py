@@ -220,6 +220,7 @@ def test_distribution_returns_elements_with_clauses_and_the_count_without_a_term
     assert "status" not in body
     assays = client.get("/api/distribution", params={"field": "library_strategy"}).json()
     assert assays["withoutTerm"] is None
+    assert assays["withoutTermClauses"] == []
 
 
 def test_distribution_self_exclusion_keeps_the_status_clause_so_without_term_is_zero(client: TestClient) -> None:
@@ -238,6 +239,19 @@ def test_distribution_self_exclusion_drops_own_conjunct(client: TestClient) -> N
     assert on["populationQ"] == "library_strategy:RNA-Seq"
     assert off["populationQ"] == q
     assert off["withoutTerm"] == 0
+
+
+def test_selecting_the_part_without_a_term_joins_the_terms_of_the_field_and_keeps_the_distribution(
+    client: TestClient,
+) -> None:
+    q = 'disease:"MONDO:0007254" AND library_strategy:RNA-Seq'
+    params = {"field": "disease", "q": q, "facetSelfExclude": "true"}
+    before = client.get("/api/distribution", params=params).json()
+    selected = client.post("/api/dsl/select", json={"q": q, "clauses": before["withoutTermClauses"]}).json()
+    assert selected["dsl"] == '(disease:"MONDO:0007254" OR disease:no_term) AND library_strategy:RNA-Seq'
+    assert selected["labels"] == {"MONDO:0007254": "breast cancer"}
+    after = client.get("/api/distribution", params={**params, "q": selected["dsl"]}).json()
+    assert {**after, "q": None} == {**before, "q": None}
 
 
 def test_redundant_parentheses_do_not_change_the_population(client: TestClient) -> None:

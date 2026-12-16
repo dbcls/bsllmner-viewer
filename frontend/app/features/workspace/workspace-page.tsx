@@ -3,7 +3,7 @@ import { useLocation } from "react-router"
 
 import { isInvalidCondition } from "~/lib/api/client"
 import { useDataset, useEntries } from "~/lib/api/queries"
-import type { TermHit } from "~/lib/api/types"
+import type { Clause } from "~/lib/api/types"
 import { copyText } from "~/lib/export"
 import { ENTRIES_SECTION, pageTitle, SITE_DESCRIPTION } from "~/lib/site"
 import { Alert, Card, PageMeta, useAlert } from "~/ui"
@@ -41,8 +41,8 @@ export const WorkspacePage = () => {
 
   const pastEnd = replaceIfCurrent(latest, update)
 
-  const onPick = (hit: TermHit) => {
-    void condition.toggle(hit.clauses)
+  const onPick = (clauses: Clause[]) => {
+    void condition.toggle(clauses)
     setPickerOpen(false)
   }
 
@@ -136,7 +136,7 @@ export const WorkspacePage = () => {
         onClose={() => setPickerOpen(false)}
         fields={fields}
         q={state.q}
-        isSelected={(hit) => condition.isSelected(hit.clauses)}
+        isSelected={condition.isSelected}
         onPick={onPick}
       />
       <ApiModal

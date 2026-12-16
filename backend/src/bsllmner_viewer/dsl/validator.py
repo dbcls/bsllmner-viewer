@@ -8,7 +8,7 @@ import re
 from bsllmner_viewer.dsl.ast import BoolOp, FieldClause, FreeText, Node, Range
 from bsllmner_viewer.dsl.canonical import ORGANISM_ID_MAX, canonical_int
 from bsllmner_viewer.dsl.errors import DslError, ErrorType
-from bsllmner_viewer.dsl.fields import STATUS_GROUPS, FieldDef, FieldSet, Operator, expand_status
+from bsllmner_viewer.dsl.fields import NO_TERM, STATUS_GROUPS, FieldDef, FieldSet, Operator, expand_status
 from bsllmner_viewer.dsl.keyword import word_matches
 
 MAX_DEPTH = 5
@@ -164,11 +164,11 @@ def _check_value(field: FieldDef, clause: FieldClause, fields: FieldSet) -> None
             column=col,
             length=length,
         )
-    elif field.kind == "term" and not TERM_ID_RE.match(value):
+    elif field.kind == "term" and value != NO_TERM and not TERM_ID_RE.match(value):
         raise DslError(
             type=ErrorType.invalid_value,
             detail=(
-                f"{field.name!r} takes a term ID in the form PREFIX:ID, got {value!r} at column {col}; "
+                f"{field.name!r} takes a term ID in the form PREFIX:ID, or {NO_TERM}, got {value!r} at column {col}; "
                 "find term IDs with GET /api/terms"
             ),
             column=col,

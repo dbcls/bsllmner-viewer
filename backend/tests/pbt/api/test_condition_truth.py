@@ -125,6 +125,35 @@ def test_a_status_group_condition_selects_the_biosamples_with_a_status_of_the_gr
         assert accessions(client, "biosample", q) == sorted(having)
 
 
+@pytest.mark.parametrize("negate", [False, True], ids=["plain", "not"])
+@pytest.mark.parametrize("field", list(FIELDS))
+def test_a_no_term_condition_selects_the_biosamples_without_a_term_in_any_value_of_the_field(
+    client: TestClient, synthetic: Synthetic, field: str, negate: bool
+) -> None:
+    population = {b for b, _ in population_pairs(synthetic)}
+    without = {b for b in population if not mapped_terms(synthetic, b, field)}
+    unmapped = {b for b in without if statuses(synthetic, b, field) & GROUP_STATUSES["unmapped"]}
+    assert unmapped, "the generator makes BioSamples with only values without a term"
+    assert without - unmapped, "the generator makes BioSamples without a value"
+    q = f"{field}:no_term"
+    if negate:
+        assert accessions(client, "biosample", f"NOT {q}") == sorted(population - without)
+    else:
+        assert accessions(client, "biosample", q) == sorted(without)
+
+
+def test_a_no_term_condition_leaves_out_a_biosample_with_a_term_and_a_value_without_a_term(
+    client: TestClient, synthetic: Synthetic
+) -> None:
+    both = {
+        b
+        for b, _ in population_pairs(synthetic)
+        if mapped_terms(synthetic, b, "drug") and statuses(synthetic, b, "drug") & GROUP_STATUSES["unmapped"]
+    }
+    assert both, "the generator makes BioSamples with both kinds of value in a multi-valued field"
+    assert not both & set(accessions(client, "biosample", "drug:no_term"))
+
+
 Tree = tuple[Any, ...]  # ("leaf", clause) | ("NOT", tree) | ("AND" | "OR", [tree, ...])
 
 
@@ -132,7 +161,7 @@ def _leaves(synthetic: Synthetic) -> st.SearchStrategy[Tree]:
     projects = sorted({p for ps in synthetic.truth.bioprojects.values() for p in ps})
     by_size = sorted(projects, key=lambda p: sum(p in ps for ps in synthetic.truth.bioprojects.values()))
     chosen_projects = [by_size[0], by_size[len(by_size) // 2], by_size[-1]]
-    terms = [(f, t) for f, t in TERM_CASES]
+    terms = [*TERM_CASES, *((f, "no_term") for f in FIELDS)]
     clauses = [
         *(("organism_id", str(n)) for n in (9606, 10090)),
         *(("bioproject", p) for p in chosen_projects),
@@ -172,6 +201,8 @@ def _truth_of_leaf(synthetic: Synthetic, field: str, value: str) -> Callable[[Pa
     if field == "library_strategy":
         assays = {e: a for rows in truth.experiments.values() for e, a in rows}
         return lambda pair: assays[pair[1]] == value
+    if value == "no_term":
+        return lambda pair: not mapped_terms(synthetic, pair[0], field)
     below = with_descendants(value)
     return lambda pair: bool(mapped_terms(synthetic, pair[0], field) & below)
 

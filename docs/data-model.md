@@ -127,6 +127,7 @@ The api evaluates a condition on each pair of the population. A pair is a BioSam
 - The api evaluates keywords against the searchable text of the BioSample. If a word has the form of an accession, then the api evaluates the word against the accessions of the BioSample, of its BioProjects, of the experiment, and of the SRA Runs of the experiment.
 - A clause on a field is true if at least one value of the field satisfies the clause. If a BioSample has no publication date or no organism, or if an experiment has no library strategy, then the BioSample or the experiment does not satisfy a clause on the missing field. Therefore, the BioSample or the experiment satisfies the negation of the clause.
 - The api evaluates a clause on the status group `no_value` against the whole field, not against each value of the field.
+- The api also evaluates a clause with the value `no_term`, such as `cell_line:no_term`, against the whole field. The clause is true if no value of the field has a term, whether or not a value was extracted, so the clause matches the same BioSamples as the negation of the status group `mapped`. If a multi-valued field has one value with a term and one value without a term, then the clause is false.
 
 Each evaluation sees the assay of only one experiment. Therefore, a condition that requires two different assays matches nothing, even for a BioSample that has experiments of both assays. Assays are compared by counting the matches for each assay under the same annotation conditions.
 

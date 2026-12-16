@@ -19,7 +19,7 @@ import { expectedElements } from "../expected-elements"
 import { FigureExport } from "../figure-export"
 import type { Update, WorkspaceState } from "../state"
 import { TermIdHover } from "../term-id-hover"
-import type { Condition } from "../use-condition"
+import { type Condition, IN_CONDITION } from "../use-condition"
 import { useReplaceUnofferedDimensions } from "../use-offered-dimensions"
 import { ViewControls } from "../view-controls"
 import { trendAxis, trendParams } from "../view-requests"
@@ -257,7 +257,7 @@ export const TrendTab = ({ state, condition, update, latest, replacing, setRepla
                       width={TREND_LINE.series.width}
                       label={seriesLabel(s.value, s.label)}
                       {...(state.termIds && fields.includes(split) ? { id: s.value } : {})}
-                      {...(condition.isSelected(s.clauses) ? { note: "✓ in condition" } : {})}
+                      {...(condition.isSelected(s.clauses) ? { note: IN_CONDITION } : {})}
                     />
                   ))}
                 </>

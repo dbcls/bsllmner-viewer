@@ -74,7 +74,7 @@ test.describe("distribution", () => {
     await expect(page.getByRole("switch", { name: "Term IDs" })).toHaveCount(1)
   })
 
-  test("the last row of a card counts the BioSamples of its population without a term of the field", async ({ page, request }) => {
+  test("the last row of a card counts the BioSamples of its population without a term of the field, and narrows the condition to them", async ({ page, request }) => {
     const disease = await distribution(request, "disease")
     if (disease.withoutTerm === null) throw new Error("the distribution of disease has no count without a term")
     const percent = formatPercent(disease.withoutTerm, disease.total)
@@ -88,6 +88,12 @@ test.describe("distribution", () => {
       .last()
     const row = card.getByText("No term", { exact: true }).locator("..")
     await expect(row).toContainText(`${formatCount(disease.withoutTerm)} (${percent})`)
-    await expect(card.getByRole("button", { name: /No term/ })).toHaveCount(0)
+    const button = card.getByRole("button", { name: /^No term/ })
+    await expect(button).toHaveAttribute("aria-pressed", "false")
+    await button.click()
+    await expectQ(page, await select(request, null, disease.withoutTermClauses))
+    await expect(button).toHaveAttribute("aria-pressed", "true")
+    // The card still counts the terms of the field, because its population leaves out the conditions on the field.
+    await expect(button).toContainText(`${formatCount(disease.withoutTerm)} (${percent})`)
   })
 })

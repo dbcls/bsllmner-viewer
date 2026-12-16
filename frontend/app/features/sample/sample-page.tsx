@@ -7,10 +7,12 @@ import type { EntryResponse } from "~/lib/api/types"
 import { assayDotClass } from "~/lib/assays"
 import { backHref } from "~/lib/back-link"
 import { chipAtlasHref, ddbjSearchHref, ncbiHref, taxonomyHref } from "~/lib/external-links"
+import { formatCount } from "~/lib/format"
 import { fieldLabel, hasStatusValue, statusInfo, VALUE_STATUSES } from "~/lib/labels"
 import { crawlRel, ENTRIES_SECTION, pageTitle } from "~/lib/site"
 import { Card, cn, ErrorNotice,ExternalLink, HelpHint, PageHeading, PageMeta, Pager, SectionHeading, Skeleton, StatusMeanings, StatusPill, Tag } from "~/ui"
 
+import { BioSamplesLink } from "./biosamples-link"
 import { entryDescription } from "./entry-description"
 import { segmentText, type Span } from "./evidence"
 import { TermPopover } from "./term-popover"
@@ -192,7 +194,7 @@ const CardTable = ({ columns, children }: { columns: readonly string[]; children
   </table>
 )
 
-const BIOPROJECT_COLUMNS = ["Accession", "Title", "Links"] as const
+const BIOPROJECT_COLUMNS = ["Accession", "Title", "BioSamples", "Links"] as const
 const EXPERIMENT_COLUMNS = ["Accession", "Assay", "SRA Runs", "Links"] as const
 
 /** The annotation rows drawn before the description of the dataset arrives, on the first visit only. */
@@ -229,7 +231,7 @@ const SampleSkeleton = ({ accession, back, annotationRows }: SampleSkeletonProps
       <SkeletonCard title="Annotations" rows={annotationRows} />
     </div>
     <div className="mt-4 grid grid-cols-2 items-start gap-4">
-      <SkeletonTableCard title="BioProjects" columns={BIOPROJECT_COLUMNS} widths={["w-20", "w-48", "w-20"]} rows={2} />
+      <SkeletonTableCard title="BioProjects" columns={BIOPROJECT_COLUMNS} widths={["w-20", "w-48", "w-16", "w-20"]} rows={2} />
       <SkeletonTableCard title="SRA Experiments" columns={EXPERIMENT_COLUMNS} widths={["w-20", "w-16", "w-6", "w-24"]} rows={2} />
     </div>
   </PageFrame>
@@ -490,6 +492,17 @@ const BioProjectsCard = ({ bioprojects }: { bioprojects: EntryBioProject[] }) =>
             <tr key={bioproject.accession} className="group">
               <td className={cn(TD, "font-mono text-fs-label whitespace-nowrap")}>{bioproject.accession}</td>
               <td className={cn(TD, "wrap-anywhere")}>{bioproject.title}</td>
+              <td className={cn(TD, "text-fs-label whitespace-nowrap")}>
+                {/* Every link is as wide as the others, so the counts end at the same place. */}
+                <span className="flex items-baseline justify-end gap-2.5 pr-2.5">
+                  <span className="font-mono text-ink-mid">{formatCount(bioproject.biosampleCount)}</span>
+                  {bioproject.biosampleCount > 0 && (
+                    <BioSamplesLink clauses={bioproject.clauses} label={`Show BioSamples of ${bioproject.accession}`}>
+                      Show
+                    </BioSamplesLink>
+                  )}
+                </span>
+              </td>
               <td className={cn(TD, "text-fs-label whitespace-nowrap")}>
                 <span className="inline-flex gap-3">
                   <ExternalLink href={ddbjSearchHref("bioproject", bioproject.accession)}>DDBJ</ExternalLink>

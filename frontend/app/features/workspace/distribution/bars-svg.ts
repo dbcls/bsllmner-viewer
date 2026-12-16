@@ -2,8 +2,7 @@ import { token } from "~/lib/color"
 import { escapeXml } from "~/lib/export"
 import { cut, FIGURE_MARGIN, FIGURE_SANS, HEADING_HEIGHT, headingSvg, textAttrs, textSize, textWidth } from "~/lib/figure-style"
 import { formatCount, formatPercent } from "~/lib/format"
-
-import { WITHOUT_TERM_LABEL } from "./table"
+import { NO_TERM_LABEL } from "~/lib/labels"
 
 export type BarDatum = {
   label: string
@@ -59,7 +58,7 @@ export const barsSvg = (title: string, unit: string, rows: BarDatum[], withoutTe
     const y = HEADING_HEIGHT + 8 + rows.length * ROW_HEIGHT
     const soft = token("--color-ink-soft")
     parts.push(`<line x1="${MARGIN}" x2="${width - MARGIN}" y1="${y + 4}" y2="${y + 4}" stroke="${token("--color-border-soft")}"/>`)
-    parts.push(`<text x="${MARGIN}" y="${y + 26}" ${textAttrs("withoutTermLabel")} fill="${soft}">${WITHOUT_TERM_LABEL}</text>`)
+    parts.push(`<text x="${MARGIN}" y="${y + 26}" ${textAttrs("withoutTermLabel")} fill="${soft}">${NO_TERM_LABEL}</text>`)
     parts.push(
       `<text x="${width - MARGIN}" y="${y + 26}" text-anchor="end" ${textAttrs("withoutTermCount")} fill="${soft}">${formatCount(withoutTerm.count)} (${formatPercent(withoutTerm.count, withoutTerm.total)})</text>`,
     )

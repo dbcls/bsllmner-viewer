@@ -289,7 +289,7 @@ class TestMethodNotAllowed:
 
 
 class TestNamedElementValues:
-    @pytest.mark.parametrize("bad", ["brain", "UBERON", "UBERON:", ":0000955", "UBERON: 1"])
+    @pytest.mark.parametrize("bad", ["brain", "UBERON", "UBERON:", ":0000955", "UBERON: 1", "no_term"])
     def test_term_element_that_is_not_a_term_id_is_rejected(self, client: TestClient, bad: str) -> None:
         for path, params in (
             ("/api/distribution", {"field": "tissue", "elements": bad}),

@@ -31,6 +31,10 @@ MAPPED: Final[GroupName] = "mapped"
 
 STATUS_SUFFIX = "_status"
 
+# The value of a term field that matches the BioSamples without a term in the field. It has no colon, so it is never a
+# term ID.
+NO_TERM: Final = "no_term"
+
 
 def expand_status(value: str) -> tuple[Status, ...]:
     """The statuses under a status group, or an empty tuple when the value is not a group name."""

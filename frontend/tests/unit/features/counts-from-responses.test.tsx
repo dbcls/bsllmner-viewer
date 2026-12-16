@@ -72,7 +72,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
         const value = field === "library_strategy" ? "RNA-Seq" : field === "organism_id" ? "9606" : "D:1"
         const count = field === "library_strategy" ? n.assay : field === "organism_id" ? n.organism : n.bar
         const element = { value, label: `label ${value}`, clauses: [{ field: field ?? "disease", value }], count }
-        return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: n.experiments, withoutTerm: n.withoutTerm, elements: [element] })
+        return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: n.experiments, withoutTerm: n.withoutTerm, withoutTermClauses: [], elements: [element] })
       }
       case "/api/crosstab": {
         const element = (value: string, count: number) => ({ value, label: `label ${value}`, clauses: [clause], count })

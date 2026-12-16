@@ -8,7 +8,7 @@ from typing import Any
 
 from bsllmner_viewer.dsl.ast import FieldClause, FreeText, Node, Range
 from bsllmner_viewer.dsl.errors import DslError, ErrorType
-from bsllmner_viewer.dsl.fields import FieldSet, expand_status
+from bsllmner_viewer.dsl.fields import MAPPED, NO_TERM, FieldDef, FieldSet, expand_status
 from bsllmner_viewer.dsl.keyword import Accession, word_matches
 from bsllmner_viewer.dsl.validator import resolve_operator
 
@@ -61,18 +61,16 @@ def _clause(clause: FieldClause, fields: FieldSet, alias: str) -> Predicate:
     field_def, op = resolve_operator(clause, fields)
     value = clause.value
     if field_def.kind == "term":
+        if value == NO_TERM:
+            mapped = _has_status(field_def, MAPPED, alias)
+            return Predicate(f"NOT ({mapped.sql})", mapped.params)
         return Predicate(
             f"{alias}.biosample IN (SELECT biosample FROM annotation_closure WHERE field = ? AND ancestor = ?)",
             [field_def.annotation_field, value],
         )
     if field_def.kind == "status":
         assert isinstance(value, str)
-        statuses = expand_status(value)
-        placeholders = ", ".join("?" for _ in statuses)
-        return Predicate(
-            f"{alias}.biosample IN (SELECT biosample FROM annotation WHERE field = ? AND status IN ({placeholders}))",
-            [field_def.annotation_field, *statuses],
-        )
+        return _has_status(field_def, value, alias)
     if field_def.kind == "assay":
         return Predicate(_two_valued(f"{alias}.library_strategy = ?"), [value])
     if field_def.kind == "organism":
@@ -86,6 +84,16 @@ def _clause(clause: FieldClause, fields: FieldSet, alias: str) -> Predicate:
     return Predicate(
         f"{alias}.biosample IN (SELECT biosample FROM biosample_bioproject WHERE bioproject = ?)",
         [value],
+    )
+
+
+def _has_status(field_def: FieldDef, group: str, alias: str) -> Predicate:
+    """The field of the BioSample has a status of the group."""
+    statuses = expand_status(group)
+    placeholders = ", ".join("?" for _ in statuses)
+    return Predicate(
+        f"{alias}.biosample IN (SELECT biosample FROM annotation WHERE field = ? AND status IN ({placeholders}))",
+        [field_def.annotation_field, *statuses],
     )
 
 

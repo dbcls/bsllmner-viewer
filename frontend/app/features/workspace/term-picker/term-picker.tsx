@@ -1,12 +1,15 @@
 import { useState } from "react"
 
 import { loadFailureProps } from "~/lib/api/client"
-import { queryFailed, useTerms } from "~/lib/api/queries"
-import type { TermHit, Unit } from "~/lib/api/types"
-import { fieldLabel } from "~/lib/labels"
+import { queryFailed, useDistribution, useTerms } from "~/lib/api/queries"
+import type { Clause, TermHit, Unit } from "~/lib/api/types"
+import { formatCount } from "~/lib/format"
+import { fieldLabel, NO_TERM_LABEL } from "~/lib/labels"
 import { ALL_FIELDS, SKELETON_TERMS, TERM_SEARCH_DEBOUNCE_MS, termFieldOptions, termHitRowProps, useResultListRef } from "~/lib/terms"
 import { useDebounced } from "~/lib/use-debounced"
-import { ACTION_ICON, busyClass, cn, ErrorNotice,Modal, Select, TermRow, TermRowSkeleton, TextInput } from "~/ui"
+import { ACTION_ICON, busyClass, Clickable, cn, ErrorNotice, Modal, Select, Skeleton, TermRow, TermRowSkeleton, TextInput } from "~/ui"
+
+import { IN_CONDITION } from "../use-condition"
 
 type PickerSearchProps = {
   /** The choices of the field Select, which may include `ALL_FIELDS`. */
@@ -104,16 +107,70 @@ export const PickerSearch = ({ fieldOptions, field, unit, onField, fields, q, is
   )
 }
 
+type NoTermRowProps = {
+  field: string
+  q: string | null
+  isSelected: (clauses: Clause[]) => boolean
+  onPick: (clauses: Clause[]) => void
+}
+
+/**
+ * The row for the BioSamples without a term of the field, which stays below the list while the list scrolls. The count
+ * uses the condition in the same way as the counts of the terms.
+ */
+const NoTermRow = ({ field, q, isSelected, onPick }: NoTermRowProps) => {
+  // The request sets `limit` to 1, because the elements are not used.
+  const distribution = useDistribution({ field, q, unit: "biosample", selfExclusion: true, limit: 1 })
+  // While another field loads, the query keeps the response of the previous field, whose clauses select that field.
+  const data = distribution.data?.field === field ? distribution.data : undefined
+  if (queryFailed(distribution)) {
+    return (
+      <div className="border-t border-border-soft px-6 py-2.5">
+        <ErrorNotice {...loadFailureProps(distribution.error, "count the BioSamples without a term", () => void distribution.refetch())} />
+      </div>
+    )
+  }
+  const selected = data !== undefined && isSelected(data.withoutTermClauses)
+  const content = (
+    <>
+      <span className="shrink-0 font-medium text-ink">{NO_TERM_LABEL}</span>
+      <span className="min-w-0 truncate text-fs-label text-ink-soft">BioSamples without a {fieldLabel(field).toLowerCase()} term</span>
+      {selected && <span className="shrink-0 text-fs-micro font-semibold text-brand">{IN_CONDITION}</span>}
+      <span className="ml-auto shrink-0 pl-2 text-right font-mono text-fs-label text-ink-mid">
+        {data ? formatCount(data.withoutTerm ?? 0) : <Skeleton className="w-12" />}
+      </span>
+    </>
+  )
+  return (
+    <div className={cn("border-t border-border-soft", busyClass(data !== undefined && distribution.isPlaceholderData))}>
+      {data ? (
+        <Clickable onClick={() => onPick(data.withoutTermClauses)} className={cn(NO_TERM_ROW, "cursor-pointer hover:bg-brand-soft", selected && "bg-brand-soft")}>
+          {content}
+        </Clickable>
+      ) : (
+        <div aria-busy="true" className={NO_TERM_ROW}>
+          {content}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const NO_TERM_ROW = "flex w-full items-baseline gap-2 px-6 py-2.5 text-left"
+
 type TermPickerProps = {
   open: boolean
   onClose: () => void
   fields: string[]
   q: string | null
-  isSelected: (hit: TermHit) => boolean
-  onPick: (hit: TermHit) => void
+  isSelected: (clauses: Clause[]) => boolean
+  onPick: (clauses: Clause[]) => void
 }
 
-/** The dialog that adds an annotation term to the condition, searching every field until a field is chosen. */
+/**
+ * The dialog that adds an annotation term to the condition, searching every field until a field is chosen. For a chosen
+ * field, the dialog also offers the BioSamples without a term of the field.
+ */
 export const TermPicker = ({ open, onClose, fields, q, isSelected, onPick }: TermPickerProps) => {
   const [field, setField] = useState(ALL_FIELDS)
   // Each opening of the dialog searches every field again.
@@ -131,10 +188,11 @@ export const TermPicker = ({ open, onClose, fields, q, isSelected, onPick }: Ter
         onField={setField}
         fields={fields}
         q={q}
-        isSelected={isSelected}
-        selectedNote="✓ in condition"
-        onPick={onPick}
+        isSelected={(hit) => isSelected(hit.clauses)}
+        selectedNote={IN_CONDITION}
+        onPick={(hit) => onPick(hit.clauses)}
       />
+      {field !== ALL_FIELDS && <NoTermRow field={field} q={q} isSelected={isSelected} onPick={onPick} />}
     </Modal>
   )
 }

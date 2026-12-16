@@ -30,6 +30,12 @@ export const fieldLabel = (field: string): string => {
 export const ontologyName = (prefix: string, ontologies: readonly { prefix: string; name: string }[]): string =>
   ontologies.find((ontology) => ontology.prefix === prefix)?.name ?? prefix
 
+/** The value of an annotation field in a condition that matches the BioSamples without a term in the field. */
+export const NO_TERM = "no_term"
+
+/** The name of the part of the population that has no term of a field. */
+export const NO_TERM_LABEL = "No term"
+
 export type StatusCode = AnnotationValue["status"]
 
 export type StatusGroup = "mapped" | "unmapped" | "no_value"

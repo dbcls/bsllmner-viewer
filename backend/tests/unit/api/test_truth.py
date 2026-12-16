@@ -143,6 +143,23 @@ def test_entry_bioprojects_are_the_bioprojects_of_the_biosample(client: TestClie
         assert {p["accession"] for p in body["bioprojects"]} == set(synthetic.truth.bioprojects[accession]), accession
 
 
+def test_entry_bioproject_has_the_clause_and_the_count_of_its_biosamples_in_the_population(
+    client: TestClient, synthetic: Synthetic
+) -> None:
+    population = {b for b, _ in population_pairs(synthetic)}
+    bioprojects = synthetic.truth.bioprojects
+    projects = {project for found in bioprojects.values() for project in found}
+    expected = {project: sum(project in bioprojects[b] for b in population) for project in projects}
+    everywhere = {project: sum(project in found for found in bioprojects.values()) for project in projects}
+    assert expected != everywhere, "the generator puts BioSamples outside the population in BioProjects"
+    for accession in synthetic.accessions:
+        for project in client.get(f"/api/entries/biosample/{accession}").json()["bioprojects"]:
+            assert project["biosampleCount"] == expected[project["accession"]], project
+            assert project["clauses"] == [{"field": "bioproject", "value": project["accession"]}]
+    for project, n in expected.items():
+        assert count(client, f"bioproject:{project}") == n, project
+
+
 def test_entry_of_every_biosample_is_found_and_its_experiments_are_in_the_population_exactly_for_a_target_assay(
     client: TestClient, synthetic: Synthetic
 ) -> None:

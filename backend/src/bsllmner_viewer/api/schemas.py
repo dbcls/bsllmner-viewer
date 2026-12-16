@@ -255,8 +255,11 @@ class DistributionResponse(ApiModel):
         default=None,
         description=(
             "For an annotation term dimension, the count of the population whose BioSamples have no term of the field: "
-            "the population combined by AND with `NOT <field>_status:mapped`, in the unit"
+            "the population combined by AND with `<field>:no_term`, in the unit"
         ),
+    )
+    without_term_clauses: list[Clause] = Field(
+        description="The clause `<field>:no_term`, which selects this part; empty for another dimension"
     )
 
 
@@ -422,6 +425,8 @@ class EntryExperiment(ApiModel):
 class EntryBioProject(ApiModel):
     accession: str
     title: str | None
+    biosample_count: int = Field(description="BioSamples of the BioProject in the population")
+    clauses: list[Clause] = Field(description="The clause that selects the BioSamples of the BioProject")
 
 
 class MetadataItem(ApiModel):

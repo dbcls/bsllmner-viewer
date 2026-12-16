@@ -17,6 +17,7 @@ from bsllmner_viewer.api.queries.entries import organism_of
 from bsllmner_viewer.api.record_names import record_name
 from bsllmner_viewer.api.schemas import (
     ACCESSION_MAX_LENGTH,
+    Clause,
     EntriesResponse,
     EntryAnnotation,
     EntryBioProject,
@@ -128,8 +129,14 @@ def get_entry(
             [accession],
         ).fetchall()
         bioprojects = cur.execute(
-            "SELECT bb.bioproject, b.title FROM biosample_bioproject bb "
-            "LEFT JOIN bioproject b ON b.accession = bb.bioproject WHERE bb.biosample = ? ORDER BY bb.bioproject",
+            """
+            SELECT bb.bioproject, any_value(b.title), count(DISTINCT pn.biosample)
+            FROM biosample_bioproject bb
+            JOIN biosample_bioproject member ON member.bioproject = bb.bioproject
+            LEFT JOIN population pn ON pn.biosample = member.biosample
+            LEFT JOIN bioproject b ON b.accession = bb.bioproject
+            WHERE bb.biosample = ? GROUP BY bb.bioproject ORDER BY bb.bioproject
+            """,
             [accession],
         ).fetchall()
     described = stored_description(row[1], row[7])
@@ -214,5 +221,13 @@ def get_entry(
             )
             for ex, strategy, in_pop, runs, assemblies in experiments
         ],
-        bioprojects=[EntryBioProject(accession=str(a), title=t) for a, t in bioprojects],
+        bioprojects=[
+            EntryBioProject(
+                accession=str(a),
+                title=title,
+                biosample_count=int(n),
+                clauses=[Clause(field="bioproject", value=str(a))],
+            )
+            for a, title, n in bioprojects
+        ],
     )

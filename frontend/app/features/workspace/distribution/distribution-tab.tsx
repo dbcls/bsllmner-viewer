@@ -1,10 +1,10 @@
 import { loadFailureProps } from "~/lib/api/client"
 import { queryFailed, useDataset, useDistribution } from "~/lib/api/queries"
-import type { DatasetResponse, Element, TermElement, Unit } from "~/lib/api/types"
+import type { Clause, DatasetResponse, Element, TermElement, Unit } from "~/lib/api/types"
 import { downloadPngMarkup, downloadSvgMarkup, downloadTsv, FIGURE_SAVE_FAILED } from "~/lib/export"
 import { figureFileName } from "~/lib/figure-style"
 import { formatCount, formatPercent } from "~/lib/format"
-import { fieldLabel, ontologyName, unitLabel } from "~/lib/labels"
+import { fieldLabel, NO_TERM_LABEL, ontologyName, unitLabel } from "~/lib/labels"
 import { Card, Clickable, cn, EmptyNotice, ErrorNotice,Skeleton } from "~/ui"
 
 import { clausesOfField } from "../ast"
@@ -12,11 +12,11 @@ import { expectedElements } from "../expected-elements"
 import { FigureExport } from "../figure-export"
 import type { WorkspaceState } from "../state"
 import { TermIdHover } from "../term-id-hover"
-import type { Condition } from "../use-condition"
+import { type Condition, IN_CONDITION } from "../use-condition"
 import { ViewControls } from "../view-controls"
 import { DISTRIBUTION_LIMIT, distributionFields, distributionParams } from "../view-requests"
 import { type BarDatum, barsSvg, barsSvgSize } from "./bars-svg"
-import { DISTRIBUTION_HEADER, distributionRows, WITHOUT_TERM_LABEL } from "./table"
+import { DISTRIBUTION_HEADER, distributionRows } from "./table"
 
 /** The annotation cards drawn as skeletons before the description of the dataset arrives, on the first visit only. */
 const FIELD_CARDS = 6
@@ -130,7 +130,7 @@ const DistributionCard = ({ field, ontology, dataset, state, condition, onAlert 
           <ElementRow key={element.value} element={element} max={max} ownCondition={ownCondition} condition={condition} showId={state.termIds} />
         ))}
         {data && elements.length === 0 && <EmptyNotice>{data.total === 0 ? `No ${unit} match this condition.` : `No matching ${unit} have a term in this field.`}</EmptyNotice>}
-        {data?.withoutTerm != null && <WithoutTermRow count={data.withoutTerm} total={data.total} />}
+        {data?.withoutTerm != null && <WithoutTermRow count={data.withoutTerm} total={data.total} clauses={data.withoutTermClauses} condition={condition} />}
         {data === undefined && !failed && <SkeletonWithoutTerm />}
       </div>
 
@@ -138,32 +138,64 @@ const DistributionCard = ({ field, ontology, dataset, state, condition, onAlert 
   )
 }
 
+type WithoutTermRowProps = {
+  count: number
+  total: number
+  /** The clauses that select this part, as the api gives them. */
+  clauses: Clause[]
+  condition: Condition
+}
+
 /**
- * The part of the population that the bars cannot count, because it has no term of the field. It is not a value of the
- * field, so it has no bar and does not change the condition.
+ * The part of the population that the bars cannot count, because it has no term of the field. The part is often most of
+ * the population, and a bar of it would make the other bars too short to compare, so the row has no bar. Clicking the
+ * row adds its clause to the condition, or removes it. An empty part does nothing, like an empty cell of the Heatmap.
  */
-const WithoutTermRow = ({ count, total }: { count: number; total: number }) => (
-  <div className={WITHOUT_TERM_ROW}>
-    <span className="min-w-0 flex-1 truncate">{WITHOUT_TERM_LABEL}</span>
-    <span className="shrink-0 font-mono text-fs-label">
-      {formatCount(count)} ({formatPercent(count, total)})
-    </span>
-  </div>
-)
+const WithoutTermRow = ({ count, total, clauses, condition }: WithoutTermRowProps) => {
+  const selected = condition.isSelected(clauses)
+  const content = (
+    <>
+      <span className={cn("min-w-0 truncate", selected && "font-semibold text-ink")}>{NO_TERM_LABEL}</span>
+      {/* `aria-pressed` says the same to a screen reader, and the name of a toggle button stays the same when it is pressed. */}
+      {selected && <span aria-hidden="true" className="shrink-0 text-fs-micro font-semibold text-brand">{IN_CONDITION}</span>}
+      <span className={cn("ml-auto shrink-0 font-mono text-fs-label", selected && "text-ink-mid")}>
+        {formatCount(count)} ({formatPercent(count, total)})
+      </span>
+    </>
+  )
+  return (
+    <div className={WITHOUT_TERM_ROW}>
+      {count === 0 && !selected ? (
+        <div className={WITHOUT_TERM_LINE}>{content}</div>
+      ) : (
+        <Clickable
+          onClick={() => void condition.toggle(clauses)}
+          aria-pressed={selected}
+          className={cn(WITHOUT_TERM_LINE, "cursor-pointer text-left hover:bg-brand-soft")}
+        >
+          {content}
+        </Clickable>
+      )}
+    </div>
+  )
+}
 
 /** The row of the part without a term before it arrives, as tall as the row. */
 const SkeletonWithoutTerm = () => (
   <div aria-hidden="true" className={WITHOUT_TERM_ROW}>
-    <span className="flex-1">
-      <Skeleton className="w-1/3" />
-    </span>
-    <span className="w-28 shrink-0 text-fs-label">
-      <Skeleton className="w-full" />
-    </span>
+    <div className={WITHOUT_TERM_LINE}>
+      <span className="flex-1">
+        <Skeleton className="w-1/3" />
+      </span>
+      <span className="w-28 shrink-0 text-fs-label">
+        <Skeleton className="w-full" />
+      </span>
+    </div>
   </div>
 )
 
-const WITHOUT_TERM_ROW = "mt-1.5 flex items-center gap-2 border-t border-border-soft px-0.5 pt-3 text-fs-body-sm text-ink-soft"
+const WITHOUT_TERM_ROW = "mt-1.5 border-t border-border-soft pt-2.5 text-fs-body-sm text-ink-soft"
+const WITHOUT_TERM_LINE = "flex w-full items-center gap-2 rounded-tag px-0.5 py-0.5"
 
 /** Skeleton bars, each as tall as an element row: its label, its bar, and its count. */
 const SkeletonBars = ({ count }: { count: number }) => (

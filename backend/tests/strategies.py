@@ -8,7 +8,7 @@ from functools import reduce
 from hypothesis import strategies as st
 
 from bsllmner_viewer.dsl.ast import BoolOp, FieldClause, FreeText, Node, Range, clause
-from bsllmner_viewer.dsl.fields import STATUS_GROUPS, FieldSet
+from bsllmner_viewer.dsl.fields import NO_TERM, STATUS_GROUPS, FieldSet
 from bsllmner_viewer.dsl.keyword import word_matches
 from bsllmner_viewer.dsl.lex import RESERVED
 from bsllmner_viewer.dsl.transform import add_clause, replace_keywords
@@ -54,6 +54,10 @@ def _term_clause(field: str) -> st.SearchStrategy[FieldClause]:
     return st.builds(lambda v: FieldClause(field=field, value_kind="phrase", value=v), term_ids)
 
 
+def _no_term_clause(field: str) -> FieldClause:
+    return FieldClause(field=field, value_kind="word", value=NO_TERM)
+
+
 def _status_clause(field: str) -> st.SearchStrategy[FieldClause]:
     values = st.sampled_from(tuple(STATUS_GROUPS))
     return st.builds(lambda v: FieldClause(field=field + "_status", value_kind="word", value=v), values)
@@ -85,6 +89,7 @@ bare_clauses: st.SearchStrategy[FieldClause] = st.builds(
 
 clauses: st.SearchStrategy[FieldClause] = st.one_of(
     *[_term_clause(f) for f in ANNOTATION_FIELDS],
+    st.sampled_from([_no_term_clause(f) for f in ANNOTATION_FIELDS]),
     *[_status_clause(f) for f in ANNOTATION_FIELDS],
     _date_clause(),
     st.builds(
@@ -139,6 +144,7 @@ def _phrase_clause(field: str, value: str) -> FieldClause:
 # Clauses on the values that the synthetic dataset has, so that conditions select some of its BioSamples.
 dataset_clauses = st.one_of(
     *[st.sampled_from([_phrase_clause(f, t) for t, _ in terms]) for f, terms in ANNOTATED.items()],
+    st.sampled_from([_no_term_clause(f) for f in ANNOTATED]),
     st.sampled_from([_phrase_clause("library_strategy", a) for a in TARGET_ASSAYS]),
     st.sampled_from([_phrase_clause("organism_id", "9606"), _phrase_clause("organism_id", "10090")]),
     st.sampled_from([_phrase_clause(f"{f}_status", s) for f in ANNOTATED for s in ("mapped", "unmapped", "no_value")]),

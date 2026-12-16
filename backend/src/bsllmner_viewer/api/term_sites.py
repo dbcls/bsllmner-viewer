@@ -12,7 +12,7 @@ _SITES: dict[str, tuple[str, str]] = {
     "CL": ("Cell Ontology", _OLS),
     "UBERON": ("UBERON", _OLS),
     "MONDO": ("MONDO", _OLS),
-    "CHEBI": ("ChEBI", _OLS),
+    "CHEBI": ("ChEBI", "https://www.ebi.ac.uk/chebi/{term_id}"),
     "EFO": ("EFO", _OLS),
 }
 

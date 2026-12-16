@@ -7,7 +7,7 @@ const CHEBI: TermPanelDetails = {
   synonyms: ["DMSO", "dimethyl sulphoxide"],
   parents: ["sulfoxide", "CHEBI:134179"],
   ontologyName: "ChEBI",
-  url: "https://www.ebi.ac.uk/ols4/ontologies/chebi/classes?obo_id=CHEBI:28262",
+  url: "https://www.ebi.ac.uk/chebi/CHEBI:28262",
 }
 
 const renderPanel = (details: TermPanelDetails | null | undefined, action?: string) =>

@@ -1,11 +1,9 @@
-import { Link } from "react-router"
-
 import { useTerm } from "~/lib/api/queries"
 import type { Clause } from "~/lib/api/types"
-import { useConditionHref } from "~/lib/condition-href"
-import { crawlRel } from "~/lib/site"
 import { termPanelDetails } from "~/lib/terms"
-import { ACTION_ICON, Icon, Popover, TermPanel } from "~/ui"
+import { Popover, TermPanel } from "~/ui"
+
+import { BioSamplesLink } from "./biosamples-link"
 
 type TermPopoverProps = {
   /** The label of the term, as the annotation shows it. */
@@ -33,26 +31,12 @@ export const TermPopover = ({ label, termId, clauses }: TermPopoverProps) => (
 /** The panel of a term with what the api gives for it, asked for when the panel opens, and the link to its BioSamples. */
 const TermPanelLoader = ({ label, termId, clauses }: TermPopoverProps) => {
   const term = useTerm(termId)
-  const { href, failed } = useConditionHref(clauses)
-  const text = (
-    <>
-      Show BioSamples with this term <Icon name={ACTION_ICON.goTo} />
-    </>
-  )
   return (
     <TermPanel
       label={label}
       termId={termId}
       details={term.isError ? null : term.data && termPanelDetails(term.data)}
-      action={
-        href ? (
-          <Link to={href} rel={crawlRel(href)} className="text-brand no-underline hover:text-brand-deep">
-            {text}
-          </Link>
-        ) : (
-          <span aria-disabled={failed || undefined} className={failed ? "text-ink-soft" : "text-brand"}>{text}</span>
-        )
-      }
+      action={<BioSamplesLink clauses={clauses}>Show BioSamples with this term</BioSamplesLink>}
     />
   )
 }

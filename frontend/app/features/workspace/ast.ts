@@ -1,6 +1,6 @@
 import type { AstNode, Clause } from "~/lib/api/types"
 import { rangeLabel } from "~/lib/date-range"
-import { fieldLabel, fieldOfStatusField, organismLabel, statusLabel } from "~/lib/labels"
+import { fieldLabel, fieldOfStatusField, NO_TERM, NO_TERM_LABEL, organismLabel, statusLabel } from "~/lib/labels"
 
 export type Leaf = Extract<AstNode, { field: string }>
 
@@ -92,6 +92,7 @@ export const clauseLabel = (clause: Clause, labels: Record<string, string>): str
   const value = clause.value ?? ""
   if (fieldOfStatusField(clause.field) !== null) return statusLabel(value)
   if (clause.field === "organism_id") return organismLabel(value, labels[value])
+  if (value === NO_TERM) return NO_TERM_LABEL
   return labels[value] ?? value
 }
 

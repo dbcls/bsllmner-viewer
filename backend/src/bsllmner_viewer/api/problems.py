@@ -102,8 +102,8 @@ SLUG_INFO: dict[str, SlugInfo] = {
     ),
     "invalid-value": SlugInfo(
         "A value is not allowed for the field: a status that is not a status group, an assay that the dataset does "
-        "not have, a term value that is not a term ID, an organism that is not a number, a keyword without a letter "
-        "or a digit, or keywords over their limits.",
+        "not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword "
+        "without a letter or a digit, or keywords over their limits.",
         "Use the values that `detail` lists. Find a term ID with `GET /api/terms`. "
         'See "Fields" and "Keywords" in /llms-full.txt.',
     ),

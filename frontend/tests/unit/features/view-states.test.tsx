@@ -48,7 +48,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       const item = { identifier: "PRJ1", title: "p", biosampleCount: 1, experimentCount: 1, assays: [], clauses: [] }
       return ok({ items: empty ? [] : [item], pagination })
     }
-    if (path === "/api/distribution") return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: empty ? 0 : 3, withoutTerm: null, elements: empty ? [] : [element("A")] })
+    if (path === "/api/distribution") return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: empty ? 0 : 3, withoutTerm: null, withoutTermClauses: [], elements: empty ? [] : [element("A")] })
     if (path === "/api/crosstab") {
       return ok({ datasetVersion: VERSION, q: null, populationQ: null, total: empty ? 0 : 3, rows: empty ? [] : [{ ...element("A"), hasChildren: false, parents: [] }], cols: empty ? [] : [element("B")], cells: empty ? [] : [{ row: "A", col: "B", count: 3, expected: null, ratio: null, residual: null, classification: null }] })
     }

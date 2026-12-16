@@ -31,8 +31,8 @@ from bsllmner_viewer.api.schemas import (
     TrendResponse,
     TrendSeries,
 )
-from bsllmner_viewer.dsl.ast import BoolOp, Node, and_, clause
-from bsllmner_viewer.dsl.fields import MAPPED, STATUS_SUFFIX, FieldDef, FieldSet
+from bsllmner_viewer.dsl.ast import Node, and_, clause
+from bsllmner_viewer.dsl.fields import NO_TERM, FieldDef, FieldSet
 from bsllmner_viewer.dsl.transform import named_values
 
 router = APIRouter(tags=["Aggregations"])
@@ -114,7 +114,8 @@ def _elements(
         return elements
     chosen = default_elements(cur, dim, pop, limit)
     if dim.kind in NAMED_BY_CONDITION:
-        chosen.extend(value for value in named_values(ast, dim.name) if value not in chosen)
+        # `no_term` is a value of a term field, and not a term, so it is not an element.
+        chosen.extend(value for value in named_values(ast, dim.name) if value not in chosen and value != NO_TERM)
     return chosen
 
 
@@ -153,9 +154,9 @@ def get_distribution(
         labels = labels_for(cur, dim, chosen, store.organism_names)
         out = aggregate.axis_elements(cur, pop, dim, chosen, unit, labels, counts)
         without_term: int | None = None
-        if dim.kind == "term" and dim.annotation_field:
-            not_mapped = BoolOp("NOT", (clause(dim.annotation_field + STATUS_SUFFIX, MAPPED),))
-            without_ast = not_mapped if pop_ast is None else and_(pop_ast, not_mapped)
+        if dim.kind == "term":
+            no_term = clause(dim.name, NO_TERM)
+            without_ast = no_term if pop_ast is None else and_(pop_ast, no_term)
             without_term = aggregate.population_total(cur, population(without_ast, store.field_set), unit)
     return DistributionResponse(
         dataset_version=version_ref(store),
@@ -167,6 +168,7 @@ def get_distribution(
         total=total,
         elements=out,
         without_term=without_term,
+        without_term_clauses=clauses_for(dim, NO_TERM) if dim.kind == "term" else [],
     )
 
 

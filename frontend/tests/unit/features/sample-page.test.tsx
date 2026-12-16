@@ -73,6 +73,8 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       bioprojects: Array.from({ length: accession.startsWith("SAMP") ? count : 0 }, (_, index) => ({
         accession: `PRJNA${index + 1}`,
         title: `Project ${index + 1}`,
+        biosampleCount: index * 1500,
+        clauses: [{ field: "bioproject", value: `PRJNA${index + 1}` }],
       })),
     }
     return ok(data)
@@ -152,6 +154,17 @@ describe("SamplePage", () => {
     await user.click(screen.getByRole("button", { name: "Next page" }))
     expect(screen.getByText("PRJNA21")).toBeTruthy()
     expect(screen.queryByText("PRJNA1")).toBeNull()
+  })
+
+  it("shows how many BioSamples of the population each BioProject has, with a link to them when it has any", async () => {
+    renderSample("SAMP2")
+    const row = async (accession: string) => within((await screen.findByText(accession)).closest("tr") as HTMLElement)
+    const second = await row("PRJNA2")
+    expect(second.getByText("1,500")).toBeTruthy()
+    expect(await second.findByRole("link", { name: "Show BioSamples of PRJNA2" })).toHaveAttribute("href", "/entries?q=bioproject%3A%22PRJNA2%22")
+    const first = await row("PRJNA1")
+    expect(first.getByText("0")).toBeTruthy()
+    expect(first.queryByText("Show")).toBeNull()
   })
 
   it("opens the details of a term from its label and ID, with links to its ontology and to the BioSamples with it, and stays on the page", async () => {

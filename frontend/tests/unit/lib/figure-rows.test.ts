@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { distributionRows, WITHOUT_TERM_LABEL } from "~/features/workspace/distribution/table"
+import { distributionRows } from "~/features/workspace/distribution/table"
 import { heatmapRows } from "~/features/workspace/heatmap/table"
 
 describe("distributionRows", () => {
@@ -8,7 +8,7 @@ describe("distributionRows", () => {
     const rows = distributionRows([{ value: "MONDO:1", label: "asthma", count: 1234567 }], 12, 2000000)
     expect(rows).toEqual([
       ["MONDO:1", "asthma", 1234567],
-      ["", WITHOUT_TERM_LABEL, 12],
+      ["", "No term", 12],
       ["", "Total", 2000000],
     ])
   })

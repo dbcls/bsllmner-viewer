@@ -25,7 +25,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       return ok({ datasetVersion: VERSION, version: {}, targetAssays: ["RNA-Seq"], assays: [], fields: [field("disease"), field("cell_type")], dslFields: [], statuses: {}, totals: { biosample: 1, experiment: 1, bioproject: 1 }, organisms: [], ontologies: [] })
     }
     if (path === "/api/distribution") {
-      return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: 10, withoutTerm: 4, elements: net.empty ? [] : [element("MONDO:1", 6)] })
+      return ok({ datasetVersion: VERSION, q: null, unit: "biosample", total: 10, withoutTerm: 4, withoutTermClauses: [], elements: net.empty ? [] : [element("MONDO:1", 6)] })
     }
     if (path === "/api/crosstab") {
       const count = net.empty ? 0 : 1

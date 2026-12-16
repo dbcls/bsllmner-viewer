@@ -4,7 +4,7 @@ import { Fragment, useState } from "react"
 import { failureMessage, isInvalidCondition, loadFailureProps } from "~/lib/api/client"
 import { parsedConditionOptions, queryFailed, useDataset, useDistribution, useEntries, useProjects } from "~/lib/api/queries"
 import { formatCount } from "~/lib/format"
-import { unitLabel } from "~/lib/labels"
+import { NO_TERM, unitLabel } from "~/lib/labels"
 import { ACTION_ICON, Button, Chip, cn, CopyButton, ErrorNotice, LinkButton, Segmented, Skeleton, TextArea } from "~/ui"
 
 import { clauseLabel, type ConditionGroup, conditionGroups, describeAst, groupLabel } from "./ast"
@@ -75,7 +75,7 @@ const Row = ({ index, count, label, children }: RowProps) => (
 type TreeProps = {
   groups: ConditionGroup[]
   condition: Condition
-  /** The fields whose values are ontology terms. Their chips show the term ID after the label. */
+  /** The fields whose values are ontology terms. The chip of a term shows the term ID after the label. */
   termFields: ReadonlySet<string>
 }
 
@@ -101,7 +101,7 @@ const Tree = ({ groups, condition, termFields }: TreeProps) => (
                 {clauseIndex > 0 && <span className="px-0.5 text-fs-badge leading-none font-bold tracking-widest text-brand">OR</span>}
                 <Chip name={clauseLabel(clause, condition.labels)} onRemove={() => void condition.remove([clause])}>
                   {clauseLabel(clause, condition.labels)}
-                  {termFields.has(clause.field) && clause.value && (
+                  {termFields.has(clause.field) && clause.value && clause.value !== NO_TERM && (
                     <>
                       {" "}
                       <TermIdHover termId={clause.value} label={clauseLabel(clause, condition.labels)} onTint />

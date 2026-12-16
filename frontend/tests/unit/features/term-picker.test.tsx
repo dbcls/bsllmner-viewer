@@ -8,12 +8,23 @@ import { renderWithQuery } from "../query"
 
 type TermsQuery = { query?: string; field?: string; facetSelfExclude?: boolean }
 
-const state = vi.hoisted(() => ({ releaseSlow: undefined as (() => void) | undefined, requests: [] as string[], queries: [] as TermsQuery[] }))
+const state = vi.hoisted(() => ({ releaseSlow: undefined as (() => void) | undefined, releaseDisease: undefined as (() => void) | undefined, requests: [] as string[], queries: [] as TermsQuery[], distributions: [] as (TermsQuery & { q?: string; unit?: string })[] }))
 
 vi.mock("~/lib/api/client", async (importOriginal) => {
   const original = await importOriginal<typeof Client>()
   const { ok } = await import("../query")
-  const GET = async (_path: string, init: { params: { query: TermsQuery } }) => {
+  const GET = async (path: string, init: { params: { query: TermsQuery } }) => {
+    if (path === "/api/distribution") {
+      const field = init.params.query.field ?? ""
+      state.distributions.push(init.params.query)
+      // The count of "disease" answers only when the test releases it, as a slow network would.
+      if (field === "disease") {
+        await new Promise<void>((resolve) => {
+          state.releaseDisease = resolve
+        })
+      }
+      return ok({ field, total: 100, withoutTerm: field === "disease" ? 34 : 12, withoutTermClauses: [{ field, value: "no_term" }], elements: [] })
+    }
     const query = init.params.query.query ?? ""
     state.requests.push(query)
     state.queries.push(init.params.query)
@@ -33,7 +44,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       descendantCount: 0,
       count: 30 - index,
       matchedSynonym: null,
-      clauses: [],
+      clauses: [{ field: field ?? "tissue", value: `T:${field ?? "all"}:${query}:${index}` }],
     }))
     const data = { field, query, populationQ: null, unit: "biosample", terms }
     return ok(data)
@@ -42,7 +53,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
 })
 
 import { TermPicker } from "~/features/workspace/term-picker/term-picker"
-import type { TermHit } from "~/lib/api/types"
+import type { Clause } from "~/lib/api/types"
 
 /** The wait after the last keystroke that the search promises. It is written here so that a change of the wait fails the test. */
 const DEBOUNCE_MS = 200
@@ -50,12 +61,14 @@ const DEBOUNCE_MS = 200
 beforeEach(() => {
   state.requests = []
   state.queries = []
+  state.distributions = []
   state.releaseSlow = undefined
+  state.releaseDisease = undefined
 })
 
-const renderPicker = (isSelected: (hit: TermHit) => boolean = () => false) => {
+const renderPicker = (isSelected: (clauses: Clause[]) => boolean = () => false, onPick: (clauses: Clause[]) => void = vi.fn()) => {
   renderWithQuery(
-    <TermPicker open onClose={vi.fn()} fields={["tissue", "disease"]} q={null} isSelected={isSelected} onPick={vi.fn()} />,
+    <TermPicker open onClose={vi.fn()} fields={["tissue", "disease"]} q="drug:X" isSelected={isSelected} onPick={onPick} />,
   )
   const list = screen.getByRole("dialog").querySelector<HTMLElement>(".max-h-picker-list")
   if (!list) throw new Error("no result list")
@@ -168,9 +181,49 @@ describe("TermPicker", () => {
   })
 
   it("marks a term that the condition already has", async () => {
-    renderPicker((hit) => hit.termId === "T:all::0")
+    renderPicker(([clause]) => clause?.value === "T:all::0")
     const row = (await screen.findByText("all 0")).closest("button") as HTMLElement
     expect(row).toHaveTextContent("✓ in condition")
+    expect(screen.getAllByText("✓ in condition")).toHaveLength(1)
+  })
+
+  const chooseField = async (name: string) => {
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("combobox", { name: "Field" }))
+    await user.click(screen.getByRole("option", { name }))
+  }
+
+  it("offers the BioSamples without a term of the chosen field, and no such row while it searches every field", async () => {
+    const onPick = vi.fn()
+    renderPicker(undefined, onPick)
+    await screen.findByText("all 0")
+    expect(screen.queryByText("No term")).toBeNull()
+    expect(state.distributions).toEqual([])
+    await chooseField("Tissue")
+    const row = await screen.findByRole("button", { name: /No term.*BioSamples without a tissue term.*12/ })
+    expect(state.distributions).toEqual([expect.objectContaining({ field: "tissue", q: "drug:X", unit: "biosample", facetSelfExclude: true })])
+    await userEvent.click(row)
+    expect(onPick).toHaveBeenCalledExactlyOnceWith([{ field: "tissue", value: "no_term" }])
+  })
+
+  it("offers nothing of the previous field while the count of another field loads", async () => {
+    renderPicker()
+    await chooseField("Tissue")
+    await screen.findByRole("button", { name: /No term.*12/ })
+    await chooseField("Disease")
+    expect(await screen.findByText("BioSamples without a disease term")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /No term/ })).toBeNull()
+    await vi.waitFor(() => expect(state.releaseDisease).toBeDefined())
+    await act(async () => {
+      state.releaseDisease?.()
+    })
+    expect(await screen.findByRole("button", { name: /No term.*34/ })).toBeInTheDocument()
+  })
+
+  it("marks the row of the BioSamples without a term when the condition already has it", async () => {
+    renderPicker(([clause]) => clause?.field === "tissue" && clause.value === "no_term")
+    await chooseField("Tissue")
+    expect(await screen.findByRole("button", { name: /No term.*✓ in condition.*12/ })).toBeInTheDocument()
     expect(screen.getAllByText("✓ in condition")).toHaveLength(1)
   })
 })
