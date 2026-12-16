@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   distributions: [] as Record<string, string | number | boolean>[],
   organisms: [] as Organism[],
   totals: { biosample: 2000, experiment: 0, bioproject: 0 },
+  /** Releases the counts of the condition "slow", which wait. */
+  release: [] as (() => void)[],
 }))
 
 vi.mock("~/lib/api/client", async (importOriginal) => {
@@ -31,8 +33,11 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
     }
     if (path === "/api/distribution") {
       state.distributions.push(init.params.query)
-      return ok({ elements: [], total: 0 })
+      const { q, field } = init.params.query
+      if (q === "slow") await new Promise<void>((resolve) => state.release.push(resolve))
+      return ok({ elements: [{ value: field === "organism_id" ? "1" : "RNA-Seq", count: q === "slow" ? 7 : 40 }], total: 0 })
     }
+    if (path === "/api/dsl/parse") return ok({ q: "slow", ast: null, labels: {}, selected: [], keyword: "" })
     return ok(null)
   }
   return { ...original, api: { GET, POST: GET } }
@@ -42,11 +47,12 @@ import { ConditionPanel } from "~/features/workspace/condition-panel"
 import { useCondition } from "~/features/workspace/use-condition"
 import { DEFAULTS } from "~/lib/workspace-state"
 
-const Panel = () => <ConditionPanel q={null} condition={useCondition(null, vi.fn(), () => DEFAULTS)} onAddTerm={() => undefined} />
+const Panel = ({ q = null }: { q?: string | null }) => <ConditionPanel q={q} condition={useCondition(q, vi.fn(), () => DEFAULTS)} onAddTerm={() => undefined} />
 
 describe("ConditionPanel", () => {
   beforeEach(() => {
     state.distributions.length = 0
+    state.release.length = 0
     state.totals = { biosample: 2000, experiment: 0, bioproject: 0 }
     state.organisms = Array.from({ length: ORGANISM_COUNT }, (_, i) => ({ identifier: String(1000 + i), name: `Organism ${i}`, biosampleCount: 100 - i }))
   })
@@ -83,5 +89,19 @@ describe("ConditionPanel", () => {
     render(<Panel />, { wrapper })
     await waitFor(() => expect(screen.getByText("At the share")).toBeInTheDocument())
     expect(screen.queryByText("Below the share")).not.toBeInTheDocument()
+  })
+
+  it("makes the counts of the previous condition pale, and not the choices, until the counts of the new condition arrive", async () => {
+    state.organisms = [{ identifier: "1", name: "Homo sapiens", biosampleCount: 100 }]
+    const { rerender } = render(<Panel />, { wrapper })
+    await waitFor(() => expect(screen.getAllByText("40")).toHaveLength(2))
+    for (const count of screen.getAllByText("40")) expect(count).not.toHaveClass("opacity-55")
+    rerender(<Panel q="slow" />)
+    await waitFor(() => expect(state.release).toHaveLength(2))
+    for (const count of screen.getAllByText("40")) expect(count).toHaveClass("opacity-55")
+    expect(screen.getByText("Homo sapiens").closest(".opacity-55")).toBeNull()
+    state.release.forEach((release) => release())
+    await waitFor(() => expect(screen.getAllByText("7")).toHaveLength(2))
+    for (const count of screen.getAllByText("7")) expect(count).not.toHaveClass("opacity-55")
   })
 })

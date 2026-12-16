@@ -105,6 +105,7 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
               onChange={() => void condition.toggle([clause])}
               label={<AssayTag assay={assay} targetAssays={targetAssays} />}
               count={assayCounts(assay)}
+              countBusy={assays.isPlaceholderData && !condition.parseError}
             />
           )
         })}
@@ -122,6 +123,7 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
               onChange={() => void condition.toggle([clause])}
               label={organismLabel(organism.identifier, organism.name)}
               count={organismCount(organism.identifier)}
+              countBusy={organismCounts.isPlaceholderData && !condition.parseError}
             />
           )
         })}

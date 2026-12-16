@@ -5,7 +5,7 @@ import { failureMessage, isInvalidCondition, loadFailureProps } from "~/lib/api/
 import { parsedConditionOptions, queryFailed, useDataset, useDistribution, useEntries, useProjects } from "~/lib/api/queries"
 import { formatCount } from "~/lib/format"
 import { NO_TERM, unitLabel } from "~/lib/labels"
-import { ACTION_ICON, Button, Chip, cn, CopyButton, ErrorNotice, LinkButton, Segmented, Skeleton, TextArea } from "~/ui"
+import { ACTION_ICON, busyClass, Button, Chip, cn, CopyButton, ErrorNotice, LinkButton, Segmented, Skeleton, TextArea } from "~/ui"
 
 import { clauseLabel, type ConditionGroup, conditionGroups, describeAst, groupLabel } from "./ast"
 import { TermIdHover } from "./term-id-hover"
@@ -125,25 +125,46 @@ const Tree = ({ groups, condition, termFields }: TreeProps) => (
   </div>
 )
 
-type Total = {
-  /** Undefined while the count loads, and null when the count is unavailable. */
-  count: number | null | undefined
-  unit: string
+/** Undefined while the count loads, and null when the count is unavailable. */
+type Count = number | null | undefined
+
+/** The units of the counts of the condition bar, in the order of the bar. */
+const TOTAL_UNITS = ["biosample", "sra-experiment", "bioproject"] as const
+
+type TotalsProps = {
+  /** One count for each of `TOTAL_UNITS`. */
+  counts: Count[]
+  /** Some of the counts are still those of the previous condition. */
+  stale: boolean
 }
 
 /**
  * The counts of the condition in each unit. A count that has not loaded is a skeleton beside its unit, so the line
- * keeps its place.
+ * keeps its place. After a change of the condition, the line keeps the counts of the previous condition and is pale
+ * until every count of the new condition has arrived, so that it never shows counts of two conditions side by side.
  */
-const Totals = ({ totals }: { totals: Total[] }) => (
-  <p aria-live="polite" aria-busy={totals.some((total) => total.count === undefined) || undefined} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-    {totals.map(({ count, unit }) => (
-      <span key={unit} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="text-fs-body font-semibold text-ink tabular-nums">{count === undefined ? <Skeleton className="w-16" /> : count === null ? "–" : formatCount(count)}</span>
-        <span className="text-fs-label text-ink-soft">{unit}</span>
-      </span>
-    ))}
-  </p>
+const Totals = ({ counts, stale }: TotalsProps) => {
+  const [settled, setSettled] = useState(counts)
+  if (!stale && counts.some((count, index) => count !== settled[index])) setSettled(counts)
+  const shown = stale ? settled : counts
+  return (
+    <p
+      aria-live="polite"
+      aria-busy={stale || shown.includes(undefined) || undefined}
+      className={cn("flex flex-wrap items-baseline gap-x-4 gap-y-1", busyClass(stale))}
+    >
+      {TOTAL_UNITS.map((unit, index) => (
+        <TotalCount key={unit} count={shown[index]} unit={unitLabel(unit)} />
+      ))}
+    </p>
+  )
+}
+
+const TotalCount = ({ count, unit }: { count: Count; unit: string }) => (
+  <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+    <span className="text-fs-body font-semibold text-ink tabular-nums">{count === undefined ? <Skeleton className="w-16" /> : count === null ? "–" : formatCount(count)}</span>
+    <span className="text-fs-label text-ink-soft">{unit}</span>
+  </span>
 )
 
 /**
@@ -214,12 +235,13 @@ export const ConditionBar = ({ q, condition, onShare, onApi, exportMenu }: Condi
     }
   }
 
-  const countOf = (query: { isError: boolean; data: unknown }, count: number | undefined) => (!readable || queryFailed(query) ? null : count)
-  const totals: Total[] = [
-    { count: countOf(biosamples, biosamples.data?.pagination.total), unit: unitLabel("biosample") },
-    { count: countOf(experiments, experiments.data?.total), unit: unitLabel("sra-experiment") },
-    { count: countOf(projects, projects.data?.pagination.total), unit: unitLabel("bioproject") },
+  const countOf = (query: { isError: boolean; data: unknown }, count: number | undefined): Count => (!readable || queryFailed(query) ? null : count)
+  const counts = [
+    countOf(biosamples, biosamples.data?.pagination.total),
+    countOf(experiments, experiments.data?.total),
+    countOf(projects, projects.data?.pagination.total),
   ]
+  const stale = readable && [biosamples, experiments, projects].some((query) => query.isPlaceholderData)
 
   return (
     <section aria-label="Condition" className="flex shrink-0 items-start gap-3 border-b border-border-soft bg-surface px-workspace-gutter py-2.5">
@@ -280,7 +302,7 @@ export const ConditionBar = ({ q, condition, onShare, onApi, exportMenu }: Condi
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border-soft bg-surface-subtle px-4 py-1.5">
-          <Totals totals={totals} />
+          <Totals counts={counts} stale={stale} />
           {q && (
             <LinkButton size="md" icon={ACTION_ICON.clear} onClick={condition.clear}>
               Clear all
