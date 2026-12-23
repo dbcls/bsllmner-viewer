@@ -15,6 +15,7 @@ docker compose up
 - `.env` sets two variables. `BSLLMNER_VIEWER_DATA_DIR` is the directory that compose mounts at `/data` in the api container, and holds the manifests, the inputs, the reference data, and the store files. `BSLLMNER_VIEWER_STORE` is the store file that the api opens. In `.env.example`, `BSLLMNER_VIEWER_STORE` is the synthetic store, which the second command above builds from generated data in a few seconds.
 - The api serves `http://localhost:8000`. Swagger UI is at `/api`, and the OpenAPI document is at `/api/openapi.json`.
 - The frontend dev server serves `http://localhost:5173`, and calls the api through the Vite proxy. The dev server also serves `/llms-full.txt`, which the dev server makes from `docs/` for each request.
+- Compose publishes the two ports only on the loopback address of the host, because the development servers are not safe to expose to a network. If you use a browser on another machine, then forward the two ports to that machine, for example with `ssh -L`.
 - Compose also mounts these directories:
   - `docs/` read-only at `/docs` in the `api` container and the `frontend` container, to make `/llms-full.txt` and for the tests that check the docs
   - `frontend/public/` at `/frontend/public` in the `api` container, for the tests that compare `llms.txt` with the OpenAPI document

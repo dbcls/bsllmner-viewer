@@ -12,7 +12,7 @@ services:
     environment:
       BSLLMNER_VIEWER_STORE: ${BSLLMNER_VIEWER_STORE:-/data/store/current.duckdb}
     ports:
-      - "${BSLLMNER_VIEWER_API_PORT:-8000}:8000"
+      - "127.0.0.1:${BSLLMNER_VIEWER_API_PORT:-8000}:8000"
     command: >
       uv run uvicorn bsllmner_viewer.api.app:create_app --factory
       --host 0.0.0.0 --port 8000 --reload
@@ -29,7 +29,7 @@ services:
     environment:
       BSLLMNER_VIEWER_API_URL: http://api:8000
     ports:
-      - "${BSLLMNER_VIEWER_FRONTEND_PORT:-5173}:5173"
+      - "127.0.0.1:${BSLLMNER_VIEWER_FRONTEND_PORT:-5173}:5173"
     depends_on:
       - api
     command: npm run dev -- --host 0.0.0.0 --port 5173
