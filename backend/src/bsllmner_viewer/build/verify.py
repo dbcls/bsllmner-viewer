@@ -26,7 +26,7 @@ def verify(con: duckdb.DuckDBPyConnection) -> Verification:
         return Verification(False, tuple(problems), {})
     counts = {
         table: int(con.execute(f"SELECT count(*) FROM {table}").fetchone()[0])  # type: ignore[index]
-        for table in ("run", "entry", "biosample", "annotation", "population", "term", "term_closure")
+        for table in ("run", "entry", "biosample", "annotation", "related_term", "population", "term", "term_closure")
     }
     duplicated = con.execute(
         "SELECT count(*) FROM (SELECT accession FROM biosample GROUP BY accession HAVING count(*) > 1)"

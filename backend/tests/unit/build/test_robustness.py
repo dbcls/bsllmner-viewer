@@ -116,7 +116,9 @@ def test_build_full_with_an_entry_missing_from_the_input_leaves_no_file(tiny: Sy
     assert _files(out.parent) == []
 
 
-@pytest.mark.parametrize("missing", ["reference/dblink.duckdb", "reference/sra", "ontology/mondo.obo"])
+@pytest.mark.parametrize(
+    "missing", ["reference/dblink.duckdb", "reference/sra", "ontology/mondo.obo", "reference/related-terms.tsv"]
+)
 def test_cli_full_with_a_missing_reference_file_reports_it_as_an_error(
     tiny: Synthetic, tmp_path: Path, capsys: pytest.CaptureFixture[str], missing: str
 ) -> None:

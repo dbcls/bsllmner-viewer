@@ -32,6 +32,7 @@ from bsllmner_viewer.build.reference import (
     read_experiments,
     sql_literal,
 )
+from bsllmner_viewer.build.related_terms import RELATED_TERM_FIELDS, read_related_terms
 from bsllmner_viewer.build.rows import insert_rows
 from bsllmner_viewer.build.selectresult import RunMetadata, load_select_config, read_run_metadata
 from bsllmner_viewer.build.verify import Verification, verify
@@ -46,6 +47,7 @@ _RUN_TABLES = ("run", "field", "entry", "entry_annotation", "entry_evidence")
 
 def build_full(manifest: Manifest, out: Path, *, workers: int = 4, threads: int | None = None) -> Verification:
     _check_reference_paths(manifest)
+    _check_related_terms(manifest)
     _check_excluded_fields(manifest)
     with _new_store(out, threads) as con:
         _load_fields(con, manifest, manifest.runs)
@@ -58,6 +60,7 @@ def build_append(
     manifest: Manifest, store: Path, out: Path, *, workers: int = 4, threads: int | None = None
 ) -> Verification:
     _check_reference_paths(manifest)
+    _check_related_terms(manifest)
     with _new_store(out, threads) as con:
         existing = _copy_run_tables(con, store, _excluded_fields(manifest))
         new_runs = _new_runs(manifest, existing)
@@ -72,6 +75,7 @@ def build_append(
 
 def build_refresh(manifest: Manifest, store: Path, out: Path, *, threads: int | None = None) -> Verification:
     _check_reference_paths(manifest)
+    _check_related_terms(manifest)
     with _new_store(out, threads) as con:
         existing = _copy_run_tables(con, store, _excluded_fields(manifest))
         if [_run_key(r) for r in manifest.runs] != existing:
@@ -324,13 +328,27 @@ def _check_reference_paths(manifest: Manifest) -> None:
     was converted.
     """
     ref = manifest.reference
+    sources = [ref.sra_experiments, ref.dblink, ref.bioprojects, ref.chip_atlas]
+    if ref.related_terms is not None:
+        sources.append(ref.related_terms)
     paths = [
         *(manifest.resolve(f) for ontology in ref.ontologies for f in ontology.files),
-        *(manifest.resolve(s.path) for s in (ref.sra_experiments, ref.dblink, ref.bioprojects, ref.chip_atlas)),
+        *(manifest.resolve(s.path) for s in sources),
     ]
     missing = [str(path) for path in paths if not path.exists()]
     if missing:
         raise BuildError(f"reference data does not exist: {', '.join(missing)}")
+
+
+def _check_related_terms(manifest: Manifest) -> None:
+    """Stop before any run is read if a line of the related term data is not valid."""
+    spec = manifest.reference.related_terms
+    if spec is None:
+        return
+    path = manifest.resolve(spec.path)
+    with _reading(path):
+        for _ in read_related_terms(path):
+            pass
 
 
 @contextmanager
@@ -395,6 +413,7 @@ def _load_reference(con: duckdb.DuckDBPyConnection, manifest: Manifest) -> None:
             pa.schema([("experiment", pa.string()), ("assembly", pa.string())]),
             read_chip_atlas(path),
         )
+    _load_related_terms(con, manifest)
     write_meta(
         con,
         "reference_snapshots",
@@ -405,6 +424,38 @@ def _load_reference(con: duckdb.DuckDBPyConnection, manifest: Manifest) -> None:
             "chip_atlas": ref.chip_atlas.snapshot_date,
         },
     )
+
+
+def _load_related_terms(con: duckdb.DuckDBPyConnection, manifest: Manifest) -> None:
+    """Load the related term fields of the dataset, and the lines of the related term data for these fields.
+
+    A dataset has a related term field only if the manifest gives the related term data, and only if both the source
+    field and the target field are fields of the dataset.
+    """
+    spec = manifest.reference.related_terms
+    if spec is None:
+        write_meta(con, "related_terms", None)
+        return
+    path = manifest.resolve(spec.path)
+    fields = {str(name) for (name,) in con.execute("SELECT name FROM field").fetchall()}
+    names: set[str] = set()
+    for position, field in enumerate(RELATED_TERM_FIELDS):
+        if field.source_field in fields and field.target_field in fields:
+            con.execute(
+                "INSERT INTO ref_related_term_field VALUES (?, ?, ?, ?)",
+                [field.name, position, field.source_field, field.target_field],
+            )
+            names.add(field.name)
+    with _reading(path):
+        _insert_rows(
+            con,
+            "ref_related_term",
+            pa.schema([("field", pa.string()), ("source_term", pa.string()), ("target_term", pa.string())]),
+            (row for row in read_related_terms(path) if row[0] in names),
+        )
+        checksum = sha256_of(path)
+    write_meta(con, "related_terms", {"sha256": checksum, "snapshot_date": spec.snapshot_date})
+    log.info("loaded related terms")
 
 
 def _load_ontology_file(con: duckdb.DuckDBPyConnection, name: str, index: int, file: Path) -> None:

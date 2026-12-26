@@ -144,6 +144,41 @@ def test_load_manifest_reads_every_member_of_the_manifest(tmp_path: Path) -> Non
         Path("reference/experimentList.tab"),
         None,
     )
+    assert reference.related_terms is None
+
+
+@pytest.mark.parametrize(
+    ("item", "snapshot_date"),
+    [
+        ('  related_terms:\n    path: reference/related-terms.tsv\n    snapshot_date: "2026-12-25"\n', "2026-12-25"),
+        ("  related_terms:\n    path: reference/related-terms.tsv\n", None),
+    ],
+)
+def test_load_manifest_reads_the_related_term_data_when_the_manifest_gives_it(
+    tmp_path: Path, item: str, snapshot_date: str | None
+) -> None:
+    path = tmp_path / "manifest.yaml"
+    path.write_text(_FULL_MANIFEST + item)
+    related_terms = load_manifest(path).reference.related_terms
+    assert related_terms is not None
+    assert (related_terms.path, related_terms.snapshot_date) == (Path("reference/related-terms.tsv"), snapshot_date)
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        '  related_terms:\n    snapshot_date: "2026-12-25"\n',
+        "  related_terms: reference/related-terms.tsv\n",
+        "  related_terms:\n    path: reference/related-terms.tsv\n    route: cellosaurus,cl\n",
+    ],
+)
+def test_load_manifest_rejects_related_term_data_that_is_not_a_path_and_a_snapshot_date(
+    tmp_path: Path, item: str
+) -> None:
+    path = tmp_path / "manifest.yaml"
+    path.write_text(_FULL_MANIFEST + item)
+    with pytest.raises(ValueError, match="related_terms"):
+        load_manifest(path)
 
 
 def test_load_manifest_with_another_working_directory_resolves_every_path_against_the_manifest(

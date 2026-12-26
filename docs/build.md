@@ -15,6 +15,7 @@ A manifest is a YAML file that defines a dataset. Every build operation ([Operat
 - the excluded fields, as a list of names of fields of the select configurations. This item is optional. The store has no data of an excluded field ([Reading annotations](#reading-annotations)).
 - the list of runs, in order. For each run, the manifest gives a result file, an input file, a select configuration, and the version of bsllmner-mk2 that the run used. A run can also have a reselect run ([Runs](#runs)), for which the manifest gives a name, a result file, and the version of bsllmner-mk2.
 - the location and the snapshot date of each source of reference data. For the ontologies, the manifest lists the files of each ontology.
+- the location and the snapshot date of the related term data. This item is optional. Without this item, the dataset has no related term fields ([Related term data](#related-term-data)).
 
 A path in a manifest is relative to the directory of the manifest. The manifest model in the build package defines the format. A manifest looks like this:
 
@@ -49,6 +50,9 @@ reference:
   chip_atlas:
     path: reference/experimentList.tab
     snapshot_date: "2026-09-17"
+  related_terms:
+    path: reference/related-terms.tsv
+    snapshot_date: "2026-12-25"
 ```
 
 ### Runs
@@ -89,6 +93,7 @@ When build computes the derived data ([Operations](#operations)), build removes 
 | DBLink DuckDB file (ddbj-search-converter, table `dbxref`) | BioSample–SRA Experiment, SRA Experiment–SRA Run, and BioSample–BioProject relations |
 | BioProject JSONL (ddbj-search-converter) | BioProject titles |
 | ChIP-Atlas experiment list | SRA Experiments that ChIP-Atlas processed, and their genome assemblies, for external links |
+| Related term data: a TSV file that `bsllmner-viewer-build related-terms` writes from the TogoID API | Related terms ([Related term data](#related-term-data)) |
 
 If the source of SRA Experiments or of BioProjects is a directory, then build reads every `*.jsonl` file under the directory. For SRA Experiments, build reads only the files whose names contain `experiment`. The ChIP-Atlas experiment list is the `experimentList.tab` file that ChIP-Atlas publishes.
 
@@ -106,6 +111,31 @@ After the runs, build reads the reference data. In two cases, build stops with a
 - The SRA Experiment data gives more than one library strategy to an experiment of the dataset.
 
 If the SRA Experiment data has the same row twice, then build treats the two rows as one row.
+
+### Related term data
+
+The related term data gives, for each related term field ([data-model.md](data-model.md#related-terms)), the terms of the target field that belong to each term of the source field. The data comes from [TogoID](https://togoid.dbcls.jp/), a service that links the identifiers of databases. The build package defines the related term fields, and gets the data of each field through one or more routes of the TogoID API:
+
+| Related term field | Source field | Target field | Meaning | TogoID routes |
+|---|---|---|---|---|
+| `disease_from_cell_line` | `cell_line` | `disease` | The cell line is a model of the disease. | `cellosaurus,ncit_disease,mondo` and `cellosaurus,orphanet_phenotype,mondo` |
+| `tissue_from_cell_line_origin` | `cell_line` | `tissue` | The cell line was derived from the tissue. | `cellosaurus,TIO_000150,uberon` |
+| `tissue_from_cell_line_disease` | `cell_line` | `tissue` | The disease of the cell line is observed in the tissue. | `cellosaurus,ncit_disease,ncit_tissue,uberon` |
+| `cell_type_from_cell_line` | `cell_line` | `cell_type` | The cell line was derived from the cell type. | `cellosaurus,cl` |
+| `tissue_from_cell_type` | `cell_type` | `tissue` | The cell type is part of the tissue. | `cl,uberon` |
+| `tissue_from_disease` | `disease` | `tissue` | The disease occurs in the tissue. | `mondo,uberon` |
+| `cell_type_from_disease` | `disease` | `cell_type` | The disease occurs in the cell type. | `mondo,cl` |
+
+- The name of a related term field has the form `<target field>_from_<source field>`, with a suffix if several fields have the same source field and the same target field. The name is also the name of the field in the condition DSL ([api.md](api.md#fields)).
+- `tissue_from_cell_line_origin` uses only the tissues that Cellosaurus records as in situ, and not the tissues that Cellosaurus records as metastatic sites, because a metastatic site is not the tissue that the cell line belongs to. `tissue_from_cell_line_disease` gives the tissue of such a cell line through the disease of the cell line.
+- `tissue_from_cell_type` uses only the TogoID table in which a cell type is part of a tissue. TogoID also has a table in which a tissue has a cell type as a part. That table links a cell type that occurs in many organs, such as fibroblast, to each of these organs. Therefore, that table cannot tell the tissue of a BioSample from its cell type.
+- The TogoID tables between two ontologies already give the terms of a term to the descendants of the term. Therefore, build does not follow the term hierarchy of the source field.
+
+The related term data is one TSV file without a header line. Each line has three columns: the name of a related term field, a term ID of the source field, and a term ID of the target field, for example `disease_from_cell_line`, `CVCL:0031`, and `MONDO:0004953`. `bsllmner-viewer-build related-terms` writes the file for the annotation terms of a store ([operations.md](operations.md#getting-the-related-term-data)).
+
+- If the source field or the target field of a related term field is not a field of the dataset, then build ignores the lines of that related term field.
+- If the target term of a line is neither a term of the ontology files of the manifest nor a term of an annotation, then build ignores the line, because such a term has no label and no place in the term hierarchy. For example, TogoID can give a term that an ontology file marks as obsolete.
+- If the file has no line for an annotation term of the dataset, then the BioSamples with that term get no related terms. Build cannot tell an annotation term that the file lacks from an annotation term without related terms.
 
 ## Validation
 
@@ -125,6 +155,7 @@ Before a build operation ingests anything, the operation validates its inputs, a
 - The `accession` of every entry of a run result appears in the input file of the run.
 - The result of a reselect run has `run_metadata.reselect`. Its `source_run_name` is the `run_metadata.run_name` of the run, and its `source_sha256` is the SHA-256 checksum of the result file of the run.
 - No `accession` occurs more than once in the result of a reselect run. The `accession` of every entry of the result of a reselect run appears in the result of the run, and the entry has the same `extract` as the entry of the run.
+- Every line of the related term data has three columns. The first column is the name of a related term field of the build package, and the other two columns are CURIEs.
 
 ## Reading annotations
 
@@ -168,6 +199,7 @@ The derived data consists of everything that build can compute from the runs and
 - the evidence that build finds with the names of terms ([provenance.md](provenance.md#ontology_synonym))
 - the attributes that each BioSample shows
 - the transitive closure of the term hierarchy
+- the related terms of the BioSamples ([data-model.md](data-model.md#related-terms))
 - the population
 - the searchable text of the BioSamples
 - auxiliary data for aggregations
@@ -201,7 +233,7 @@ A store holds the following version information:
 - the dataset name and the store creation time
 - the model
 - the bsllmner-mk2 version of each run and of each reselect run
-- the checksums of the select configuration of each run and of every ontology file
+- the checksums of the select configuration of each run, of every ontology file, and of the related term data
 - the snapshot date of each source of reference data
 - the target assays
 - the excluded fields

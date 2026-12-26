@@ -5,6 +5,7 @@ This document defines what a store represents:
 - the BioSamples and the SRA Experiments that form the population
 - what the store records about them
 - how annotations are classified
+- which terms an annotation of one field gives to another field
 - how conditions are evaluated
 - how matches are counted
 
@@ -41,6 +42,7 @@ A run can analyze a BioSample that is linked to no experiment of a target assay.
 | BioProject | Accession, title | N:M with BioSample |
 | Annotation | Field, extracted value, status, term | N:1 with BioSample |
 | Evidence | Item of the original metadata, whether the match is in the name or in the value of the item, character range, matching strategy | N:1 with Annotation |
+| Related term | Related term field, term, and the annotation term that gives the related term | N:1 with BioSample |
 | Ontology term | ID, label, synonyms, parent terms | Parent–child relations form a hierarchy |
 
 The annotation fields are the fields of the bsllmner-mk2 select configuration that the runs used, except the fields that the manifest of the dataset excludes ([build.md](build.md#manifest)). A field holds either a single value or multiple values.
@@ -118,15 +120,32 @@ A condition on a term matches the term itself and all descendants of the term.
 - If a file marks a term as obsolete (`is_obsolete: true` in OBO, `owl:deprecated` in OWL), then build does not read the term from that file. If every file that defines an annotated term marks the term as obsolete, then the term is therefore absent from the reference ontology.
 - An annotated term can be absent from the reference ontology. A condition on the ID of such a term still matches the annotations that have the term. Such a term has no descendants, and the label of such a term is the label that the run result records.
 
+## Related terms
+
+An annotation of one field can tell a term of another field. For example, Cellosaurus records that the cell line MCF-7 is a model of invasive ductal breast carcinoma. Therefore, a BioSample with the cell line MCF-7 is a sample of that disease, even if the BioSample has no disease annotation. A related term is a term that a BioSample gets in one field from its annotation in another field.
+
+A related term field defines one kind of related terms. A related term field has a source field, whose annotation terms the field reads, and a target field, whose ontology the related terms belong to. For example, `disease_from_cell_line` reads the cell line of a BioSample and gives diseases. Two related term fields can have the same source field and the same target field if their meanings differ. For example, one field gives the tissue that a cell line was derived from, and another field gives the tissue in which the disease of the cell line is observed. [build.md](build.md#related-term-data) lists the related term fields and specifies their data.
+
+For each annotation term of a BioSample in the source field, the data of a related term field gives zero or more terms of the target field. One of these terms becomes a related term of the BioSample if both of the following are true:
+
+- None of the other terms that the data gives for the same annotation term is a descendant of the term ([Term hierarchy](#term-hierarchy)). The data can give a term and also an ancestor of the term. For example, the data gives both breast and thoracic segment of trunk for breast cancer. Build keeps only breast, because thoracic segment of trunk is also an ancestor of tissues that the data does not mean, such as lung.
+- The BioSample has no term in the target field, or the term agrees with a term of the BioSample in the target field. Two terms agree if they are the same term, or if one of them is an ancestor of the other.
+
+By the second rule, the annotation of the target field has priority over a related term. For example, assume that the cell line of a BioSample is MCF-7. If the disease of the BioSample is adenocarcinoma, then invasive ductal breast carcinoma is a related term of the BioSample, because adenocarcinoma is an ancestor of invasive ductal breast carcinoma. In this case, the annotation is only less specific than the related term. If the disease of the BioSample is hepatocellular carcinoma, then the BioSample has no related term in the disease field, because the two terms do not agree.
+
+- Build reads the data only for the annotation term itself, and not for the ancestors of the annotation term, because the data already gives the terms of an ancestor to its descendants ([build.md](build.md#related-term-data)).
+- A related term is not an annotation. A related term has no status and no evidence, and a clause on the target field or on its status does not read the related term. For example, `disease:no_term` is true for a BioSample that has only related terms in the disease field. The searchable text does not have the labels of related terms.
+
 ## Condition evaluation
 
 The api evaluates a condition on each pair of the population. A pair is a BioSample and one of its experiments, so the api evaluates the condition on a BioSample once for each experiment that forms a pair with the BioSample.
 
-- The api evaluates a clause on annotations, on the organism, on the publication date, or on the BioProject against the BioSample of the pair.
+- The api evaluates a clause on annotations, on related terms, on the organism, on the publication date, or on the BioProject against the BioSample of the pair.
 - The api evaluates a clause on `library_strategy` against the experiment of the pair.
 - The api evaluates keywords against the searchable text of the BioSample. If a word has the form of an accession, then the api evaluates the word against the accessions of the BioSample, of its BioProjects, of the experiment, and of the SRA Runs of the experiment.
 - A clause on a field is true if at least one value of the field satisfies the clause. If a BioSample has no publication date or no organism, or if an experiment has no library strategy, then the BioSample or the experiment does not satisfy a clause on the missing field. Therefore, the BioSample or the experiment satisfies the negation of the clause.
 - The api evaluates a clause on the status group `no_value` against the whole field, not against each value of the field.
+- A clause on a related term field is true if one of the related terms that the BioSample has in the field is the given term or a descendant of the given term ([Related terms](#related-terms)).
 - The api also evaluates a clause with the value `no_term`, such as `cell_line:no_term`, against the whole field. The clause is true if no value of the field has a term, whether or not a value was extracted, so the clause matches the same BioSamples as the negation of the status group `mapped`. If a multi-valued field has one value with a term and one value without a term, then the clause is false.
 
 Each evaluation sees the assay of only one experiment. Therefore, a condition that requires two different assays matches nothing, even for a BioSample that has experiments of both assays. Assays are compared by counting the matches for each assay under the same annotation conditions.

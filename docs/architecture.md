@@ -33,7 +33,7 @@ In the docs, the lowercase words build, store, api, and frontend refer to these 
 | `backend/` | The Python package that contains both build and the api |
 | `backend/openapi.json` | The OpenAPI document of the api |
 | `backend/src/bsllmner_viewer/dsl/` | The condition DSL: grammar, abstract syntax tree (AST), parser, serializer, validation, and SQL compilation |
-| `backend/src/bsllmner_viewer/build/` | The build operations, and the readers of every input format |
+| `backend/src/bsllmner_viewer/build/` | The build operations, the readers of every input format, and the command that gets the related term data from the TogoID API |
 | `backend/src/bsllmner_viewer/store/` | The store schema and the dataset version information, which build and the api share |
 | `backend/src/bsllmner_viewer/api/` | The FastAPI application: a router for each resource, and the query builders in `api/queries/` |
 | `backend/src/bsllmner_viewer/package_crate.py` | The command that packages an RO-Crate into the files that the deployment serves ([operations.md](operations.md#publishing-an-ro-crate)) |

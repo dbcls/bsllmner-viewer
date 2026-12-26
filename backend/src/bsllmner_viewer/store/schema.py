@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import duckdb
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 RAW_TABLES: tuple[str, ...] = (
     "store_meta",
@@ -29,6 +29,8 @@ RAW_TABLES: tuple[str, ...] = (
     "ref_biosample_bioproject",
     "ref_bioproject",
     "ref_chip_atlas",
+    "ref_related_term_field",
+    "ref_related_term",
 )
 
 DERIVED_TABLES: tuple[str, ...] = (
@@ -41,6 +43,7 @@ DERIVED_TABLES: tuple[str, ...] = (
     "term_parent",
     "term_closure",
     "annotation_closure",
+    "related_term",
     "experiment",
     "biosample_experiment",
     "sra_run",
@@ -146,6 +149,15 @@ CREATE TABLE ref_experiment_run (experiment VARCHAR NOT NULL, run VARCHAR NOT NU
 CREATE TABLE ref_biosample_bioproject (biosample VARCHAR NOT NULL, bioproject VARCHAR NOT NULL);
 CREATE TABLE ref_bioproject (accession VARCHAR NOT NULL, title VARCHAR);
 CREATE TABLE ref_chip_atlas (experiment VARCHAR NOT NULL, assembly VARCHAR NOT NULL);
+
+-- The related term fields of the dataset, and the lines of the related term data for these fields.
+CREATE TABLE ref_related_term_field (
+    name VARCHAR PRIMARY KEY,
+    position INTEGER NOT NULL,
+    source_field VARCHAR NOT NULL,
+    target_field VARCHAR NOT NULL
+);
+CREATE TABLE ref_related_term (field VARCHAR NOT NULL, source_term VARCHAR NOT NULL, target_term VARCHAR NOT NULL);
 """
 
 

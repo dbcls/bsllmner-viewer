@@ -9,9 +9,11 @@ from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, settings
 
 from bsllmner_viewer.api.app import create_app
+from bsllmner_viewer.build import togoid
 from bsllmner_viewer.build.ingest import build_full
 from bsllmner_viewer.build.manifest import load_manifest
 from tests.synthetic import Synthetic, generate
+from tests.togoid_fake import FakeTogoId, serve
 
 settings.register_profile("default", suppress_health_check=[HealthCheck.too_slow], deadline=None)
 settings.load_profile("default")
@@ -41,3 +43,13 @@ def store_con(store_path: Path) -> Iterator[duckdb.DuckDBPyConnection]:
 def client(store_path: Path) -> Iterator[TestClient]:
     with TestClient(create_app(store_path)) as client:
         yield client
+
+
+@pytest.fixture
+def togoid_api(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeTogoId]:
+    """A stand-in that the TogoID client calls in place of the TogoID API, without a wait between two attempts."""
+    fake = FakeTogoId()
+    with serve(fake) as url:
+        monkeypatch.setattr(togoid, "API_URL", url)
+        monkeypatch.setattr(togoid, "RETRY_WAIT_SECONDS", 0.0)
+        yield fake

@@ -9,6 +9,7 @@ bsllmner-mk2 uses a large language model (LLM) to extract the names of biologica
 bsllmner-viewer reads the results of bsllmner-mk2, and links each BioSample to its Sequence Read Archive (SRA) Experiments and BioProjects. bsllmner-viewer serves the results and the linked data together through a query API and a browser user interface (UI). bsllmner-viewer has these features:
 
 - Queries on ontology terms that also match the descendants of each term over the directed acyclic graph (DAG) of the ontology. A query can also have conditions on the assay, the organism, the publication date, and the BioProject.
+- Queries that also match a BioSample through an annotation of another field, with links between ontologies that come from TogoID. For example, a query on a disease can also match the BioSamples of the cell lines that are models of the disease.
 - Aggregations of the matches of a query: distributions, cross-tabulations, and yearly trends. You choose whether an aggregation counts BioSamples, SRA Experiments, or BioProjects.
 - An annotation status for each annotation. The status tells whether the value matched the label or a synonym of exactly one term, whether the LLM selected the term, whether the value has no adopted term, or whether the field has no extracted value.
 - Evidence that shows where each extracted value occurs in the original metadata of its BioSample.
@@ -26,7 +27,7 @@ In the following diagram of the components, build reads a manifest, the run file
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): The components, the layout of the repository, and the invariants that involve more than one component
-- [docs/data-model.md](docs/data-model.md): What a store represents: the BioSamples and the SRA Experiments that form the population, the original metadata, annotation statuses, the term hierarchy, how a condition is evaluated, and how matches are counted
+- [docs/data-model.md](docs/data-model.md): What a store represents: the BioSamples and the SRA Experiments that form the population, the original metadata, annotation statuses, the term hierarchy, related terms, how a condition is evaluated, and how matches are counted
 - [docs/build.md](docs/build.md): What build reads, how build validates its inputs, and how build writes a store
 - [docs/provenance.md](docs/provenance.md): How build finds the evidence of each extracted value in the original metadata
 - [docs/api.md](docs/api.md): The contract of the HTTP API: the conventions, errors, limits, the condition domain-specific language (DSL), and how the api computes entries, terms, and aggregations

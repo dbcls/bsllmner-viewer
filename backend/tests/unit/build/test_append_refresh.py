@@ -63,6 +63,8 @@ def _change_reference(root: Path) -> None:
     chip = root / "reference" / "experimentList.tab"
     lines = chip.read_text().splitlines()
     chip.write_text("\n".join(lines[: len(lines) // 2]) + "\n")
+    related = root / "reference" / "related-terms.tsv"
+    related.write_text(related.read_text().replace("CVCL:0027\tMONDO:0004992", "CVCL:0030\tMONDO:0005061"))
 
 
 def _operate(operation: str, manifest: Path, store: Path, out: Path) -> Verification:

@@ -37,6 +37,20 @@ docker compose run --rm --no-deps api uv run bsllmner-viewer-build refresh \
 
 The manifest must list exactly the runs of the store, in the same order. To add runs, use `append`.
 
+## Getting the related term data
+
+To give a store its related terms ([build.md](build.md#related-term-data)), write the related term data from the TogoID API with `related-terms`, and then refresh the store with the data:
+
+```
+docker compose run --rm --no-deps api uv run bsllmner-viewer-build related-terms \
+  --store /data/store/current.duckdb --out /data/reference/related-terms-2026-12-25.tsv
+```
+
+- `related-terms` reads the annotation terms of the store, and asks the TogoID API for the related terms of these terms. The command needs access to the TogoID API from the container. The command does not change the store, and the output path must not exist.
+- The command prints three counts for each related term field as JSON: the number of annotation terms of the source field, the number of these terms that have related terms, and the number of lines of the file. If the TogoID API fails, then the command prints the error, writes no file, and exits with status 1.
+- After the command succeeds, write the path of the file and the date as `reference.related_terms` in the manifest ([build.md](build.md#manifest)), and then run `refresh`.
+- The file has the related terms of only the annotation terms of the store that the command read. Therefore, for a new dataset, first run `full` with a manifest without `reference.related_terms`, and then run `related-terms` and `refresh`. After you append runs, run `related-terms` on the new store, and then run `refresh`.
+
 ## Verifying and inspecting a store
 
 To verify a store, run `verify`. To print the version information of a store, run `info`:

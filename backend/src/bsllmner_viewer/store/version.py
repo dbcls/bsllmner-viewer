@@ -36,6 +36,13 @@ class OntologyVersion(BaseModel):
     snapshot_date: str | None
 
 
+class RelatedTermsVersion(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    sha256: str
+    snapshot_date: str | None
+
+
 class ReferenceVersion(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -57,6 +64,7 @@ class DatasetVersion(BaseModel):
     excluded_fields: list[str]
     runs: list[RunVersion]
     ontologies: list[OntologyVersion]
+    related_terms: RelatedTermsVersion | None
     reference_snapshots: ReferenceVersion
 
 
@@ -95,6 +103,7 @@ def read_version(con: duckdb.DuckDBPyConnection) -> DatasetVersion:
         ).fetchall()
     ]
     snapshots = read_meta(con, "reference_snapshots") or {}
+    related_terms = read_meta(con, "related_terms")
     return DatasetVersion(
         name=str(read_meta(con, "name")),
         created_at=str(read_meta(con, "created_at")),
@@ -103,6 +112,7 @@ def read_version(con: duckdb.DuckDBPyConnection) -> DatasetVersion:
         excluded_fields=list(read_meta(con, "excluded_fields") or []),
         runs=runs,
         ontologies=ontologies,
+        related_terms=None if related_terms is None else RelatedTermsVersion.model_validate(related_terms),
         reference_snapshots=ReferenceVersion(
             sra_experiments=snapshots.get("sra_experiments"),
             dblink=snapshots.get("dblink"),

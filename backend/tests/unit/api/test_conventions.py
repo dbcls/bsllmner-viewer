@@ -134,9 +134,11 @@ class TestDatasetVersion:
             "excludedFields",
             "runs",
             "ontologies",
+            "relatedTerms",
             "referenceSnapshots",
         }
         assert set(version["runs"][0]) == {"name", "mk2Version", "selectConfigSha256", "reselect"}
+        assert set(version["relatedTerms"]) == {"sha256", "snapshotDate"}
         assert set(version["referenceSnapshots"]) == {"sraExperiments", "dblink", "bioprojects", "chipAtlas"}
 
 

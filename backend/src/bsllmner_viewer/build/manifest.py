@@ -53,6 +53,7 @@ class ReferenceSpec(_Strict):
     dblink: SourceSpec
     bioprojects: SourceSpec
     chip_atlas: SourceSpec
+    related_terms: SourceSpec | None = None
 
     @field_validator("ontologies")
     @classmethod

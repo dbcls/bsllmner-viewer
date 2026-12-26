@@ -93,6 +93,29 @@ ANNOTATED: dict[str, list[tuple[str, str]]] = {
     "drug": [(t, label) for t, label, _, _ in ONTOLOGIES["chebi"] if t != "CHEBI:23888"],
     "chip_antigen": [(t, label) for t, label, _, _ in ONTOLOGIES["gene"]],
 }
+# The lines of the related term data: (related term field, term of the source field, term of the target field).
+RELATED_TERMS: list[tuple[str, str, str]] = [
+    # A term and one of its ancestors for the same cell line. Only the term gives related terms.
+    ("disease_from_cell_line", "CVCL:0031", "MONDO:0004989"),
+    ("disease_from_cell_line", "CVCL:0031", "MONDO:0007254"),
+    ("disease_from_cell_line", "CVCL:0027", "MONDO:0004992"),
+    ("disease_from_cell_line", "CVCL:0004", "MONDO:0005148"),
+    ("tissue_from_cell_line_origin", "CVCL:0027", "UBERON:0002107"),
+    ("tissue_from_cell_line_origin", "CVCL:0004", "UBERON:0000178"),
+    ("tissue_from_cell_line_disease", "CVCL:0027", "UBERON:0002107"),
+    ("tissue_from_cell_line_disease", "CVCL:0031", "UBERON:0000061"),
+    ("tissue_from_disease", "MONDO:0005061", "UBERON:0002048"),
+    ("tissue_from_disease", "MONDO:0005061", "UBERON:0000061"),
+    # Two terms for the same disease that are not an ancestor of each other.
+    ("tissue_from_disease", "MONDO:0005148", "UBERON:0000178"),
+    ("tissue_from_disease", "MONDO:0005148", "UBERON:0002107"),
+    # A term that no ontology file has.
+    ("tissue_from_disease", "MONDO:0004992", "UBERON:9999999"),
+    # A related term field whose target field the dataset does not have.
+    ("cell_type_from_cell_line", "CVCL:0031", "CL:0000066"),
+]
+RELATED_TERMS_SNAPSHOT = "2026-01-06"
+
 ASSAYS = ["RNA-Seq", "ChIP-Seq", "ATAC-seq", "Bisulfite-Seq", "WGS"]
 TARGET_ASSAYS = ["RNA-Seq", "ChIP-Seq", "ATAC-seq"]
 ORGANISMS = [(9606, "Homo sapiens"), (10090, "Mus musculus")]
@@ -187,6 +210,7 @@ def generate(root: Path, *, seed: int = 0, n_biosamples: int = 120, n_runs: int 
     for name, members in zip(run_names, per_run, strict=True):
         _write_run(root, name, members, rng, truth)
     _write_reference(root, accessions, rng, truth)
+    (root / "reference" / "related-terms.tsv").write_text("".join("\t".join(line) + "\n" for line in RELATED_TERMS))
     manifest = root / "manifest.yaml"
     manifest.write_text(
         "name: synthetic\n"
@@ -201,6 +225,7 @@ def generate(root: Path, *, seed: int = 0, n_biosamples: int = 120, n_runs: int 
         '  dblink:\n    path: reference/dblink.duckdb\n    snapshot_date: "2026-01-03"\n'
         '  bioprojects:\n    path: reference/bioproject\n    snapshot_date: "2026-01-04"\n'
         '  chip_atlas:\n    path: reference/experimentList.tab\n    snapshot_date: "2026-01-05"\n'
+        f'  related_terms:\n    path: reference/related-terms.tsv\n    snapshot_date: "{RELATED_TERMS_SNAPSHOT}"\n'
     )
     return Synthetic(root=root, manifest=manifest, run_names=run_names, truth=truth, accessions=accessions)
 

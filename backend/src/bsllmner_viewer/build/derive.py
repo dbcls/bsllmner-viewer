@@ -126,6 +126,7 @@ def derive(con: duckdb.DuckDBPyConnection, target_assays: list[str]) -> None:
         ORDER BY field, ancestor, biosample
         """
     )
+    _derive_related_terms(con)
     con.execute(
         """
         CREATE TABLE biosample_experiment AS
@@ -241,6 +242,59 @@ def derive(con: duckdb.DuckDBPyConnection, target_assays: list[str]) -> None:
                (SELECT count(DISTINCT bp.bioproject) FROM population pn2
                 JOIN biosample_bioproject bp ON bp.biosample = pn2.biosample) AS n_bioproject
         FROM population pn
+        """
+    )
+
+
+def _derive_related_terms(con: duckdb.DuckDBPyConnection) -> None:
+    """The related terms of each BioSample: the terms that the annotations of a source field give in a target field.
+
+    `given` is what the data gives for an annotation term, without the terms that the store does not have: such a term
+    has no label and no place in the hierarchy. `kept` leaves out a term that has a descendant among the other terms
+    of the same annotation term. A kept term is a related term of a BioSample if the BioSample has no term in the
+    target field, or if the term agrees with a term of the BioSample in the target field: the two are the same term,
+    or one is an ancestor of the other.
+    """
+    con.execute(
+        """
+        CREATE TABLE related_term AS
+        WITH given AS (
+            SELECT DISTINCT field, source_term, target_term FROM ref_related_term
+            WHERE target_term IN (SELECT term_id FROM term)
+        ),
+        kept AS (
+            SELECT g.field, g.source_term, g.target_term
+            FROM given g
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM given o JOIN term_closure c ON c.ancestor = g.target_term AND c.descendant = o.target_term
+                WHERE o.field = g.field AND o.source_term = g.source_term AND o.target_term <> g.target_term
+            )
+        ),
+        candidate AS (
+            SELECT DISTINCT a.biosample, f.name AS field, f.target_field, k.target_term AS term_id,
+                   a.term_id AS source_term_id
+            FROM annotation a
+            JOIN ref_related_term_field f ON f.source_field = a.field
+            JOIN kept k ON k.field = f.name AND k.source_term = a.term_id
+        ),
+        with_term AS (
+            SELECT DISTINCT biosample, field FROM annotation WHERE term_id IS NOT NULL
+        )
+        SELECT c.biosample, c.field, c.term_id, c.source_term_id
+        FROM candidate c
+        WHERE NOT EXISTS (SELECT 1 FROM with_term w WHERE w.biosample = c.biosample AND w.field = c.target_field)
+        UNION
+        SELECT c.biosample, c.field, c.term_id, c.source_term_id
+        FROM candidate c
+        JOIN annotation_closure ac
+          ON ac.biosample = c.biosample AND ac.field = c.target_field AND ac.ancestor = c.term_id
+        UNION
+        SELECT c.biosample, c.field, c.term_id, c.source_term_id
+        FROM candidate c
+        JOIN annotation t ON t.biosample = c.biosample AND t.field = c.target_field
+        JOIN term_closure tc ON tc.ancestor = t.term_id AND tc.descendant = c.term_id
+        ORDER BY field, term_id, biosample, source_term_id
         """
     )
 

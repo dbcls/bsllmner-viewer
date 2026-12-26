@@ -15,6 +15,7 @@ import yaml
 from bsllmner_viewer.build.errors import BuildError
 from bsllmner_viewer.build.ingest import build_append, build_full, build_refresh
 from bsllmner_viewer.build.manifest import Manifest, load_manifest
+from bsllmner_viewer.build.related_terms import write_related_terms
 from bsllmner_viewer.build.verify import Verification, verify
 from bsllmner_viewer.store.version import read_version
 
@@ -43,6 +44,12 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument("--out", type=Path, required=True)
     refresh.add_argument("--threads", type=int, default=None)
 
+    related = sub.add_parser(
+        "related-terms", help="write the related term data of the annotation terms of a store from the TogoID API"
+    )
+    related.add_argument("--store", type=Path, required=True, help="store to read the annotation terms of (read only)")
+    related.add_argument("--out", type=Path, required=True, help="new TSV file to write")
+
     ver = sub.add_parser("verify", help="verify a store")
     ver.add_argument("--store", type=Path, required=True)
 
@@ -63,6 +70,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         elif args.command == "refresh":
             result = build_refresh(_manifest(args.manifest), args.store, args.out, threads=args.threads)
+        elif args.command == "related-terms":
+            counts = write_related_terms(args.store, args.out)
+            sys.stdout.write(orjson.dumps(counts, option=orjson.OPT_INDENT_2).decode() + "\n")
+            return 0
         elif args.command == "verify":
             result = _read_store(args.store, verify)
         else:
