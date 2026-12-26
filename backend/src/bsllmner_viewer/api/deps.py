@@ -63,6 +63,20 @@ FacetSelfExcludeParam = Annotated[
     ),
 ]
 
+RelatedParam = Annotated[
+    str | None,
+    Query(
+        description=(
+            "Comma-separated related term fields of the dimensions of the operation, such as "
+            "`disease_from_cell_line`. Every term element then has a clause on each of these fields besides its "
+            "clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its "
+            "clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields "
+            "that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields "
+            'with their target fields. See "Related terms in aggregations" in /llms-full.txt'
+        ),
+    ),
+]
+
 PageParam = Annotated[
     int, Query(ge=1, description="Page number, starting at 1. A page after the last page has empty `items`")
 ]
@@ -86,7 +100,9 @@ QParam = Annotated[
             "without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the "
             "whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. "
             "A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches "
-            "the BioSamples without a term in the field. The value of `<field>_status` is a status group: "
+            "the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, "
+            "takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from "
+            "an annotation of its source field. The value of `<field>_status` is a status group: "
             "`mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of "
             "`GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an "
             "accession matches the entries that have the accession instead. "
@@ -97,6 +113,7 @@ QParam = Annotated[
             'cell_line:"CVCL:0030" AND library_strategy:ATAC-seq',
             "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
             "cell_line:no_term",
+            'disease:"MONDO:0007254" OR disease_from_cell_line:"MONDO:0007254"',
             "disease_status:unmapped",
             '"breast cancer" AND NOT organism_id:10090',
         ],

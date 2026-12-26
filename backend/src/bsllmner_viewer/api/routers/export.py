@@ -17,7 +17,14 @@ from bsllmner_viewer.api.deps import QParam, StoreDep, parse_condition
 from bsllmner_viewer.api.problems import DSL_SLUGS, error_responses
 from bsllmner_viewer.api.queries import entries as rq
 from bsllmner_viewer.api.queries.core import population
-from bsllmner_viewer.api.schemas import AccessionType, AnnotationValue, DatasetVersionRef, EntryItem, EntryType
+from bsllmner_viewer.api.schemas import (
+    AccessionType,
+    AnnotationValue,
+    DatasetVersionRef,
+    EntryItem,
+    EntryType,
+    RelatedTerm,
+)
 from bsllmner_viewer.api.store import ExportSession
 
 router = APIRouter(tags=["Export"])
@@ -186,6 +193,8 @@ def export_entries(
     ast = parse_condition(store, q)
     pop = population(ast, store.field_set)
     fields = tuple(f.name for f in store.fields)
+    named = rq.related_term_clauses(ast, store.field_set)
+    targets = store.field_set.targets
     version = version_ref(store)
     batch_size = store.limits.export_batch
     session = store.open_export()
@@ -193,7 +202,7 @@ def export_entries(
     def read_page(after: str | None) -> list[EntryItem]:
         with session.timed():
             keys = rq.keys_after(session.cursor, pop, after, batch_size)
-            return rq.entry_rows(session.cursor, pop, keys, fields) if keys else []
+            return rq.entry_rows(session.cursor, pop, keys, fields, store.field_set, named) if keys else []
 
     try:
         # The first page is read before the response starts, so that a store that cannot be read gives a 500.
@@ -214,7 +223,9 @@ def export_entries(
                 else:
                     cells = [_plain_cell(get(item)) for _, get in TSV_COLUMNS]
                     for f in fields:
-                        cells.append(";".join(_annotation_cell(a) for a in item.annotations.get(f, [])))
+                        parts = [_annotation_cell(a) for a in item.annotations.get(f, [])]
+                        parts += [_related_term_cell(t) for t in item.related_terms if targets.get(t.field) == f]
+                        cells.append(";".join(parts))
                     yield ("\t".join(cells) + "\n").encode()
             items = read_page(items[-1].identifier)
 
@@ -238,4 +249,11 @@ def _escape_part(value: str | None) -> str:
 def _annotation_cell(annotation: AnnotationValue) -> str:
     """`value|termId|label|status`: four parts in this order, empty when missing."""
     parts = (annotation.value, annotation.term_id, annotation.label, annotation.status)
+    return "|".join(_escape_part(part) for part in parts)
+
+
+def _related_term_cell(term: RelatedTerm) -> str:
+    """`sourceTermId|termId|label|field`: the four parts of an annotation, with the annotation term that gives the
+    related term in place of the value, and the related term field in place of the status."""
+    parts = (term.source_term_id, term.term_id, term.label, term.field)
     return "|".join(_escape_part(part) for part in parts)

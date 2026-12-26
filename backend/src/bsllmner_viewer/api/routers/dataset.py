@@ -30,7 +30,8 @@ router = APIRouter(tags=["Dataset"])
     summary="Get the dataset version, the fields, and the population totals",
     description=(
         "Returns what a client needs before it writes conditions: the version of the dataset, the target assays, the "
-        "fields of the condition language with their kinds, the status groups, and the BioSample counts of the "
+        "fields of the condition language with their kinds, the source field and the target field of each related "
+        "term field, the status groups, and the BioSample counts of the "
         "whole population per assay, organism, and field. Counts are in the BioSample unit, except `totals`, which "
         "has all three units."
     ),
@@ -67,7 +68,13 @@ def get_dataset(store: StoreDep) -> DatasetResponse:
             for f in store.fields
         ],
         dsl_fields=[
-            DslFieldDescription(name=name, kind=d.kind, operators=list(d.operators))
+            DslFieldDescription(
+                name=name,
+                kind=d.kind,
+                operators=list(d.operators),
+                source_field=d.source_field,
+                target_field=d.target_field,
+            )
             for name in store.field_set.names()
             if (d := store.field_set.get(name)) is not None
         ],

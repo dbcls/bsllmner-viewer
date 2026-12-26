@@ -6,13 +6,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from bsllmner_viewer.api.common import aggregation_population, q_of, version_ref
-from bsllmner_viewer.api.deps import FacetSelfExcludeParam, QParam, StoreDep, UnitParam, parse_condition
+from bsllmner_viewer.api.common import aggregation_population, q_of, split_csv, version_ref
+from bsllmner_viewer.api.deps import (
+    FacetSelfExcludeParam,
+    QParam,
+    RelatedParam,
+    StoreDep,
+    UnitParam,
+    parse_condition,
+)
 from bsllmner_viewer.api.problems import DSL_SLUGS, ApiError, error_responses
 from bsllmner_viewer.api.queries import terms as tq
-from bsllmner_viewer.api.queries.aggregate import element_counts, term_elements
+from bsllmner_viewer.api.queries.aggregate import element_counts, related_counts, term_elements
 from bsllmner_viewer.api.queries.core import population
-from bsllmner_viewer.api.queries.dimensions import clauses_for, dimension
+from bsllmner_viewer.api.queries.dimensions import clauses_for, dimension, named_related, related_fields
 from bsllmner_viewer.api.schemas import (
     NAME_MAX_LENGTH,
     TEXT_MAX_LENGTH,
@@ -50,9 +57,10 @@ def _term_dimension(store: StoreDep, field: str):  # type: ignore[no-untyped-def
     description=(
         "Searches the terms of a field, or of every annotation field, and counts each hit in `unit`. Hits are ordered "
         "by how they match `query`, then by `count`. Each hit is counted in the population of its own field. The "
-        "population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on that field. "
-        'See "Terms" in /llms-full.txt for the hits that `limit` keeps. '
-        "Use the `termId` of a hit in a condition."
+        "population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on that field. A hit has "
+        "clauses on related term fields as an element of an aggregation has them. "
+        'See "Terms" in /llms-full.txt for the hits that `limit` keeps, and "Related terms in aggregations" for the '
+        "clauses. Use the `termId` of a hit in a condition."
     ),
 )
 def search_terms(
@@ -77,15 +85,19 @@ def search_terms(
     q: QParam = None,
     unit: UnitParam = "biosample",
     facet_self_exclude: FacetSelfExcludeParam = False,
+    related: RelatedParam = None,
     limit: Annotated[int, Query(ge=1, le=100, description="Number of hits to return, from 1 to 100")] = 20,
 ) -> TermsResponse:
     names = [f.name for f in store.fields] if field is None else [field]
     dims = [_term_dimension(store, name) for name in names]
     by_field = {dim.name: dim for dim in dims}
+    named = named_related(store.field_set, dims, split_csv(related))
     ast = parse_condition(store, q)
-    populations = {name: aggregation_population(ast, [name], facet_self_exclude) for name in by_field}
+    shown = {name: related_fields(store.field_set, dim, ast, named) for name, dim in by_field.items()}
+    populations = {name: aggregation_population(ast, [name], facet_self_exclude, store.field_set) for name in by_field}
     pops = {name: population(pop_ast, store.field_set) for name, pop_ast in populations.items()}
     counts: dict[tuple[str, str], int] = {}
+    added: dict[tuple[str, str], int] = {}
     descendants: dict[tuple[str, str], int] = {}
     with store.cursor(heavy=True) as cur:
         hits = tq.search_terms(
@@ -96,8 +108,10 @@ def search_terms(
             if not ids:
                 continue
             assert dim.annotation_field is not None
-            found = element_counts(cur, pops[name], dim, ids, unit)
+            found = element_counts(cur, pops[name], dim, ids, unit, shown[name])
             counts.update({(name, t): n for t, n in found.items()})
+            found = related_counts(cur, pops[name], dim, ids, unit, shown[name])
+            added.update({(name, t): n for t, n in found.items()})
             descendants.update({(name, t): n for t, n in tq.descendant_counts(cur, dim.annotation_field, ids).items()})
         paths = tq.path_labels(cur, sorted({hit.term_id for hit in hits}))
     # Candidates come in tier order; within a tier, the shown count decides, and ties keep the candidate order.
@@ -117,8 +131,9 @@ def search_terms(
                 path=paths.get(hit.term_id, []),
                 descendant_count=descendants.get((hit.field, hit.term_id), 0),
                 count=counts.get((hit.field, hit.term_id), 0),
+                related_count=added.get((hit.field, hit.term_id), 0),
                 matched_synonym=hit.synonym,
-                clauses=clauses_for(by_field[hit.field], hit.term_id),
+                clauses=clauses_for(by_field[hit.field], hit.term_id, shown[hit.field]),
             )
             for hit in ordered
         ],
@@ -132,8 +147,9 @@ def search_terms(
     response_model=TermChildrenResponse,
     summary="List the child terms of a term annotated in a field",
     description=(
-        "Lists the direct child terms of `termId` that have a count above 0 in the population, in `unit`, in the "
-        "order of their direct counts in the whole dataset. `count` of a child includes its descendants. The "
+        "Lists the direct child terms of `termId` whose annotations have a count above 0 in the population, in "
+        "`unit`, in the order of their direct counts in the whole dataset. `count` of a child includes its "
+        "descendants. The "
         "population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on `field`. To expand a term of a "
         "cross-tabulation, pass its `populationQ` as `q`. "
         'See "Aggregations" in /llms-full.txt.'
@@ -153,19 +169,20 @@ def term_children(
 ) -> TermChildrenResponse:
     dim = _term_dimension(store, field)
     ast = parse_condition(store, q)
-    pop_ast = aggregation_population(ast, [dim.name], facet_self_exclude)
+    shown = related_fields(store.field_set, dim, ast, None)
+    pop_ast = aggregation_population(ast, [dim.name], facet_self_exclude, store.field_set)
     pop = population(pop_ast, store.field_set)
     assert dim.annotation_field is not None
     with store.cursor(heavy=True) as cur:
         if cur.execute("SELECT 1 FROM term WHERE term_id = ?", [term_id]).fetchone() is None:
             raise ApiError(None, 404, f"term {term_id} is not in the dataset")
         listed = tq.children_of(cur, dim.annotation_field, term_id)
-        counts = element_counts(cur, pop, dim, [t for t, _ in listed], unit)
-        # Only the child terms with a count in the population, as `hasChildren` of the term promises.
-        children = [(t, label) for t, label in listed if counts.get(t, 0) > 0]
-        elements = term_elements(
-            cur, pop, dim, [t for t, _ in children], unit, {t: label or t for t, label in children}, counts
-        )
+        annotated = element_counts(cur, pop, dim, [t for t, _ in listed], unit)
+        # Only the child terms that an annotation of the population has, as `hasChildren` of the term promises.
+        children = [(t, label) for t, label in listed if annotated.get(t, 0) > 0]
+        ids = [t for t, _ in children]
+        counts = element_counts(cur, pop, dim, ids, unit, shown) if shown.by_field(ids) else annotated
+        elements = term_elements(cur, pop, dim, ids, unit, {t: label or t for t, label in children}, counts, shown)
     return TermChildrenResponse(
         dataset_version=version_ref(store),
         field=dim.name,

@@ -174,6 +174,16 @@ def _check_value(field: FieldDef, clause: FieldClause, fields: FieldSet) -> None
             column=col,
             length=length,
         )
+    elif field.kind == "related_term" and not TERM_ID_RE.match(value):
+        raise DslError(
+            type=ErrorType.invalid_value,
+            detail=(
+                f"{field.name!r} takes a term ID of {field.target_field!r} in the form PREFIX:ID, got {value!r} "
+                f"at column {col}; find term IDs with GET /api/terms"
+            ),
+            column=col,
+            length=length,
+        )
     elif field.kind == "assay" and fields.target_assays is not None and value not in fields.target_assays:
         raise DslError(
             type=ErrorType.invalid_value,

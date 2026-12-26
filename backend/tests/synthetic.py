@@ -115,6 +115,14 @@ RELATED_TERMS: list[tuple[str, str, str]] = [
     ("cell_type_from_cell_line", "CVCL:0031", "CL:0000066"),
 ]
 RELATED_TERMS_SNAPSHOT = "2026-01-06"
+# The related term fields of the dataset, in the order of the build package: (name, source field, target field). The
+# dataset has no `cell_type` field, so it has no related term field that reads or gives cell types.
+RELATED_TERM_FIELDS: list[tuple[str, str, str]] = [
+    ("disease_from_cell_line", "cell_line", "disease"),
+    ("tissue_from_cell_line_origin", "cell_line", "tissue"),
+    ("tissue_from_cell_line_disease", "cell_line", "tissue"),
+    ("tissue_from_disease", "disease", "tissue"),
+]
 
 ASSAYS = ["RNA-Seq", "ChIP-Seq", "ATAC-seq", "Bisulfite-Seq", "WGS"]
 TARGET_ASSAYS = ["RNA-Seq", "ChIP-Seq", "ATAC-seq"]

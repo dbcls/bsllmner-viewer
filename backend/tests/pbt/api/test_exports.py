@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from bsllmner_viewer.api.routers.export import _annotation_cell, _plain_cell, dataset_version
-from bsllmner_viewer.api.schemas import AnnotationValue, DatasetVersionRef
+from bsllmner_viewer.api.routers.export import _annotation_cell, _plain_cell, _related_term_cell, dataset_version
+from bsllmner_viewer.api.schemas import AnnotationValue, DatasetVersionRef, RelatedTerm
 from bsllmner_viewer.dsl.ast import Node
 from bsllmner_viewer.dsl.fields import STATUSES
 from tests.api_helpers import condition_q
@@ -73,6 +73,34 @@ def test_tsv_annotation_cell_splits_back_into_its_parts_and_decodes_to_the_origi
         parts = piece.split("|")
         assert len(parts) == 4
         original = (item.value, item.term_id, item.label, item.status)
+        assert tuple(unquote(p) for p in parts) == tuple(o or "" for o in original)
+
+
+related_terms = st.builds(
+    lambda field, term_id, label, source_term_id: RelatedTerm.model_validate(
+        {"field": field, "termId": term_id, "label": label, "sourceTermId": source_term_id, "sourceLabel": None}
+    ),
+    texts,
+    texts,
+    st.none() | texts,
+    texts,
+)
+
+
+@given(st.lists(annotation_values, max_size=3), st.lists(related_terms, min_size=1, max_size=3))
+def test_tsv_related_term_cell_after_the_annotation_cells_splits_back_into_its_parts_and_decodes_to_the_original(
+    annotations: list[AnnotationValue], terms: list[RelatedTerm]
+) -> None:
+    cell = ";".join([*(_annotation_cell(a) for a in annotations), *(_related_term_cell(t) for t in terms)])
+    assert "\t" not in cell
+    assert "\r" not in cell
+    assert "\n" not in cell
+    pieces = cell.split(";")
+    assert len(pieces) == len(annotations) + len(terms)
+    for piece, term in zip(pieces[len(annotations) :], terms, strict=True):
+        parts = piece.split("|")
+        assert len(parts) == 4
+        original = (term.source_term_id, term.term_id, term.label, term.field)
         assert tuple(unquote(p) for p in parts) == tuple(o or "" for o in original)
 
 

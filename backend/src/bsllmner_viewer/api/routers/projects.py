@@ -47,7 +47,7 @@ def get_projects(
     per_page: PerPageParam = 25,
 ) -> ProjectsResponse:
     ast = parse_condition(store, q)
-    pop_ast = aggregation_population(ast, ["bioproject"], facet_self_exclude)
+    pop_ast = aggregation_population(ast, ["bioproject"], facet_self_exclude, store.field_set)
     pop = population(pop_ast, store.field_set)
     with store.cursor(heavy=True) as cur:
         total = pq.count_projects(cur, pop)

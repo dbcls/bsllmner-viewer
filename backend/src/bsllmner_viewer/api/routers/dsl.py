@@ -47,7 +47,7 @@ def _condition_response(store: Store, ast: Node | None) -> ConditionResponse:
         dsl=dsl,
         ast=None if ast is None else _ast_model(store, ast),
         labels=condition_labels(store, ast),
-        selected=[to_api_clause(c) for c in selected_clauses(ast)],
+        selected=[to_api_clause(c) for c in selected_clauses(ast, store.field_set.targets)],
         keyword=keyword_text(ast),
     )
 
@@ -77,7 +77,7 @@ def parse_dsl(
         q=canonical,
         ast=_ast_model(store, ast),
         labels=condition_labels(store, ast),
-        selected=[to_api_clause(c) for c in selected_clauses(ast)],
+        selected=[to_api_clause(c) for c in selected_clauses(ast, store.field_set.targets)],
         keyword=keyword_text(ast),
     )
 
@@ -90,14 +90,16 @@ def parse_dsl(
     summary="Apply the clauses of an aggregation element to a condition",
     description=(
         "Applies the clauses of an aggregation element to `q`. `toggle` adds the clauses, or removes them when all of "
-        "them are already in `q`. `narrow` adds each clause as a new `AND` conjunct. "
+        "them are already in `q`. `narrow` adds the clauses as new `AND` conjuncts, and first joins the clauses of "
+        "one dimension with `OR`. A clause on a related term field counts as a clause on its target field. "
         'See "From elements to conditions" in /llms-full.txt for where a clause goes.'
     ),
 )
 def select_dsl(store: StoreDep, body: SelectRequest) -> ConditionResponse:
     ast = parse_condition(store, body.q)
     clauses = [to_field_clause(c, store.field_set) for c in body.clauses]
-    result = narrow(ast, clauses) if body.mode == "narrow" else select_element(ast, clauses)
+    targets = store.field_set.targets
+    result = narrow(ast, clauses, targets) if body.mode == "narrow" else select_element(ast, clauses, targets)
     return _condition_response(store, result)
 
 

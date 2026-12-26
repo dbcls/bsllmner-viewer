@@ -27,6 +27,7 @@ const entry = (annotations: Annotation[], organism: string | null = "Homo sapien
   run: "run",
   metadata: [],
   annotations,
+  relatedTerms: [],
   experiments: [],
   bioprojects: [],
 })

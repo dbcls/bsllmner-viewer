@@ -17,7 +17,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests.api_helpers import accessions
-from tests.synthetic import FIELDS, ONTOLOGIES, TARGET_ASSAYS, Synthetic
+from tests.related_terms_oracle import RelatedTerm, synthetic_related_terms
+from tests.synthetic import FIELDS, ONTOLOGIES, RELATED_TERM_FIELDS, TARGET_ASSAYS, Synthetic
 
 Pair = tuple[str, str]
 
@@ -90,6 +91,12 @@ def organism_id(synthetic: Synthetic, accession: str) -> int:
 
 
 TERM_CASES = [(field, term_id) for field in FIELDS for term_id, _, _, _ in ONTOLOGIES[field_ontology(field)]]
+# Every related term field with every term of the ontology of its target field.
+RELATED_TERM_CASES = [
+    (name, term_id)
+    for name, _, target in RELATED_TERM_FIELDS
+    for term_id, _, _, _ in ONTOLOGIES[field_ontology(target)]
+]
 
 
 @pytest.mark.parametrize("negate", [False, True], ids=["plain", "not"])
@@ -161,7 +168,7 @@ def _leaves(synthetic: Synthetic) -> st.SearchStrategy[Tree]:
     projects = sorted({p for ps in synthetic.truth.bioprojects.values() for p in ps})
     by_size = sorted(projects, key=lambda p: sum(p in ps for ps in synthetic.truth.bioprojects.values()))
     chosen_projects = [by_size[0], by_size[len(by_size) // 2], by_size[-1]]
-    terms = [*TERM_CASES, *((f, "no_term") for f in FIELDS)]
+    terms = [*TERM_CASES, *((f, "no_term") for f in FIELDS), *RELATED_TERM_CASES]
     clauses = [
         *(("organism_id", str(n)) for n in (9606, 10090)),
         *(("bioproject", p) for p in chosen_projects),
@@ -192,8 +199,13 @@ def _text(tree: Tree) -> str:
     return "(" + f" {kind} ".join(f"({_text(t)})" for t in tree[1]) + ")"
 
 
-def _truth_of_leaf(synthetic: Synthetic, field: str, value: str) -> Callable[[Pair], bool]:
+def _truth_of_leaf(synthetic: Synthetic, related: set[RelatedTerm], field: str, value: str) -> Callable[[Pair], bool]:
     truth = synthetic.truth
+    if field not in FIELDS and field not in ("organism_id", "bioproject", "library_strategy"):
+        # A related term field: the BioSample has a related term in the field that is the term or a descendant.
+        below = with_descendants(value)
+        having = {biosample for biosample, name, term, _ in related if name == field and term in below}
+        return lambda pair: pair[0] in having
     if field == "organism_id":
         return lambda pair: organism_id(synthetic, pair[0]) == int(value)
     if field == "bioproject":
@@ -207,13 +219,13 @@ def _truth_of_leaf(synthetic: Synthetic, field: str, value: str) -> Callable[[Pa
     return lambda pair: bool(mapped_terms(synthetic, pair[0], field) & below)
 
 
-def _holds(synthetic: Synthetic, tree: Tree, pair: Pair) -> bool:
+def _holds(synthetic: Synthetic, related: set[RelatedTerm], tree: Tree, pair: Pair) -> bool:
     kind = tree[0]
     if kind == "leaf":
-        return _truth_of_leaf(synthetic, *tree[1])(pair)
+        return _truth_of_leaf(synthetic, related, *tree[1])(pair)
     if kind == "NOT":
-        return not _holds(synthetic, tree[1], pair)
-    results = [_holds(synthetic, t, pair) for t in tree[1]]
+        return not _holds(synthetic, related, tree[1], pair)
+    results = [_holds(synthetic, related, t, pair) for t in tree[1]]
     return all(results) if kind == "AND" else any(results)
 
 
@@ -222,11 +234,12 @@ def test_a_condition_selects_the_pairs_that_the_truth_selects_in_every_unit(
 ) -> None:
     pairs = population_pairs(synthetic)
     truth = synthetic.truth
+    related = synthetic_related_terms(synthetic)
 
-    @settings(max_examples=60)
+    @settings(max_examples=100)
     @given(_trees(synthetic))
     def check(tree: Tree) -> None:
-        matched = [pair for pair in pairs if _holds(synthetic, tree, pair)]
+        matched = [pair for pair in pairs if _holds(synthetic, related, tree, pair)]
         expected = {
             "biosample": sorted({b for b, _ in matched}),
             "sra-experiment": sorted({e for _, e in matched}),

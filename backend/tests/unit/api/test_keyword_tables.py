@@ -72,7 +72,7 @@ def _read_all(store: Store, cur: duckdb.DuckDBPyConnection, pop: Population, oth
         "terms_matched": terms.search_terms(cur, {"disease": pop, "tissue": other}, "a", 20),
     }
     keys = entries.keys_after(cur, pop, None, 5)
-    out["entry_rows"] = entries.entry_rows(cur, pop, keys, ("disease",))
+    out["entry_rows"] = entries.entry_rows(cur, pop, keys, ("disease",), store.field_set, {})
     for unit in UNITS:
         elements = dimensions.default_elements(cur, disease, pop, 5)
         assay_elements = dimensions.default_elements(cur, assay, other, 5)
@@ -177,7 +177,7 @@ def test_keyword_tables_an_export_that_reads_pages_scans_once(store: Store) -> N
         after: str | None = None
         seen: list[str] = []
         while keys := entries.keys_after(session.cursor, pop, after, 2):
-            entries.entry_rows(session.cursor, pop, keys, ("disease",))
+            entries.entry_rows(session.cursor, pop, keys, ("disease",), store.field_set, {})
             seen += keys
             after = keys[-1]
         assert len(seen) > 2

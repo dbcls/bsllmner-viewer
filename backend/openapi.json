@@ -20,7 +20,7 @@
           "Dataset"
         ],
         "summary": "Get the dataset version, the fields, and the population totals",
-        "description": "Returns what a client needs before it writes conditions: the version of the dataset, the target assays, the fields of the condition language with their kinds, the status groups, and the BioSample counts of the whole population per assay, organism, and field. Counts are in the BioSample unit, except `totals`, which has all three units.",
+        "description": "Returns what a client needs before it writes conditions: the version of the dataset, the target assays, the fields of the condition language with their kinds, the source field and the target field of each related term field, the status groups, and the BioSample counts of the whole population per assay, organism, and field. Counts are in the BioSample unit, except `totals`, which has all three units.",
         "operationId": "getDataset",
         "responses": {
           "200": {
@@ -110,7 +110,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -128,7 +128,7 @@
           "Condition"
         ],
         "summary": "Apply the clauses of an aggregation element to a condition",
-        "description": "Applies the clauses of an aggregation element to `q`. `toggle` adds the clauses, or removes them when all of them are already in `q`. `narrow` adds each clause as a new `AND` conjunct. See \"From elements to conditions\" in /llms-full.txt for where a clause goes.",
+        "description": "Applies the clauses of an aggregation element to `q`. `toggle` adds the clauses, or removes them when all of them are already in `q`. `narrow` adds the clauses as new `AND` conjuncts, and first joins the clauses of one dimension with `OR`. A clause on a related term field counts as a clause on its target field. See \"From elements to conditions\" in /llms-full.txt for where a clause goes.",
         "operationId": "selectElement",
         "requestBody": {
           "content": {
@@ -172,7 +172,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-ast`: A clause has neither `value`, nor `from` and `to` together. Give each clause `value`, or both `from` and `to`.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-ast`: A clause has neither `value`, nor `from` and `to` together. Give each clause `value`, or both `from` and `to`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -234,7 +234,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -252,7 +252,7 @@
           "Entries"
         ],
         "summary": "List the BioSamples that match a condition",
-        "description": "Lists the BioSamples that match `q`, one page at a time. `pagination.total` is the count of `q` in the BioSample unit. Each item lists the SRA Experiments of the BioSample that match `q`. An entry type that is not `biosample` gets 404. The Samples view of the UI uses this operation. See \"Entries\" in /llms-full.txt.",
+        "description": "Lists the BioSamples that match `q`, one page at a time. `pagination.total` is the count of `q` in the BioSample unit. Each item lists the SRA Experiments of the BioSample that match `q`, and the related terms of the BioSample that satisfy a clause of `q` on a related term field. An entry type that is not `biosample` gets 404. The Samples view of the UI uses this operation. See \"Entries\" in /llms-full.txt.",
         "operationId": "listEntries",
         "parameters": [
           {
@@ -278,18 +278,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "page",
@@ -351,7 +352,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -389,7 +390,7 @@
           "Entries"
         ],
         "summary": "Get a BioSample with its annotations and evidence",
-        "description": "Returns one BioSample with its original metadata, annotations with evidence, SRA Experiments, and BioProjects. The BioSample does not have to be in the population: `inPopulation` of each SRA Experiment tells whether the SRA Experiment is in the population. `run` is the name of the bsllmner-mk2 run that analyzed the BioSample, not an SRA Run. An accession that is not that of a BioSample gets 404. Find the BioSample of another accession with the accession as a keyword in `q`. See \"Entries\" in /llms-full.txt.",
+        "description": "Returns one BioSample with its original metadata, annotations with evidence, related terms, SRA Experiments, and BioProjects. The BioSample does not have to be in the population: `inPopulation` of each SRA Experiment tells whether the SRA Experiment is in the population. `run` is the name of the bsllmner-mk2 run that analyzed the BioSample, not an SRA Run. An accession that is not that of a BioSample gets 404. Find the BioSample of another accession with the accession as a keyword in `q`. See \"Entries\" in /llms-full.txt.",
         "operationId": "getEntry",
         "parameters": [
           {
@@ -455,7 +456,7 @@
           "Aggregations"
         ],
         "summary": "Count the population per element of one dimension",
-        "description": "Counts the population per element of the dimension `field`, in `unit`. The population is `q`, or `q` without the conjuncts on `field` with `facetSelfExclude`. `total` is the count of the population. An element counts the units that have its value. For a term dimension, the units have the term or one of its descendants. The Distribution view of the UI calls this operation once per field. See \"Aggregations\" and \"Default elements\" in /llms-full.txt for the elements and their order.",
+        "description": "Counts the population per element of the dimension `field`, in `unit`. The population is `q`, or `q` without the conjuncts on `field` with `facetSelfExclude`. `total` is the count of the population. An element counts the units that have its value. For a term dimension, the units have the term or one of its descendants, or satisfy a clause of the element on a related term field. The Distribution view of the UI calls this operation once per field. See \"Aggregations\", \"Related terms in aggregations\", and \"Default elements\" in /llms-full.txt for the elements and their order.",
         "operationId": "getDistribution",
         "parameters": [
           {
@@ -483,18 +484,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "unit",
@@ -536,6 +538,24 @@
               "title": "Elements"
             },
             "description": "Comma-separated elements, at most 100. An element is a term ID for an annotation term field, a target assay for `library_strategy`, an NCBI Taxonomy ID for `organism_id`, and a year for `date_published`. See \"Default elements\" in /llms-full.txt"
+          },
+          {
+            "name": "related",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt",
+              "title": "Related"
+            },
+            "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           {
             "name": "limit",
@@ -584,7 +604,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation are the same field. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation are the same field, or `related` names a field that is not a related term field of a dimension of the operation. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -652,18 +672,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "unit",
@@ -725,6 +746,24 @@
             "description": "Elements of the columns. Omitted means the default elements. Comma-separated elements, at most 100. An element is a term ID for an annotation term field, a target assay for `library_strategy`, an NCBI Taxonomy ID for `organism_id`, and a year for `date_published`. See \"Default elements\" in /llms-full.txt"
           },
           {
+            "name": "related",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt",
+              "title": "Related"
+            },
+            "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -771,7 +810,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation are the same field. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation are the same field, or `related` names a field that is not a related term field of a dimension of the operation. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -834,18 +873,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "unit",
@@ -887,6 +927,24 @@
               "title": "Elements"
             },
             "description": "Elements of the series. Comma-separated elements, at most 100. An element is a term ID for an annotation term field, a target assay for `library_strategy`, and an NCBI Taxonomy ID for `organism_id`. See \"Default elements\" in /llms-full.txt"
+          },
+          {
+            "name": "related",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt",
+              "title": "Related"
+            },
+            "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           {
             "name": "limit",
@@ -971,7 +1029,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation are the same field. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation are the same field, or `related` names a field that is not a related term field of a dimension of the operation. Choose from the fields that `detail` lists.\n- `invalid-element`: A named element does not fit its dimension, such as an organism that is not an NCBI Taxonomy ID or a year that is not a number. Name elements of the form that `detail` gives, or omit them to get the default elements.\n- `too-many-elements`: A request names more elements of one dimension than the limit of 100. Name at most 100 elements.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1015,18 +1073,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "facetSelfExclude",
@@ -1111,7 +1170,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1139,7 +1198,7 @@
           "Terms"
         ],
         "summary": "Search the terms annotated in a field, or in every annotation field",
-        "description": "Searches the terms of a field, or of every annotation field, and counts each hit in `unit`. Hits are ordered by how they match `query`, then by `count`. Each hit is counted in the population of its own field. The population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on that field. See \"Terms\" in /llms-full.txt for the hits that `limit` keeps. Use the `termId` of a hit in a condition.",
+        "description": "Searches the terms of a field, or of every annotation field, and counts each hit in `unit`. Hits are ordered by how they match `query`, then by `count`. Each hit is counted in the population of its own field. The population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on that field. A hit has clauses on related term fields as an element of an aggregation has them. See \"Terms\" in /llms-full.txt for the hits that `limit` keeps, and \"Related terms in aggregations\" for the clauses. Use the `termId` of a hit in a condition.",
         "operationId": "searchTerms",
         "parameters": [
           {
@@ -1187,18 +1246,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "unit",
@@ -1222,6 +1282,24 @@
               "title": "Facetselfexclude"
             },
             "description": "If true, the operation removes from `q` each top-level conjunct whose clauses are all on the dimensions of the operation, as the UI does. The top-level conjuncts are the operands of the `AND` at the root of `q`, or `q` itself if the root is not `AND`. A conjunct that has a keyword stays. The description of the operation names its dimensions. If false, the operation uses `q` as it is. See \"Self-exclusion\" in /llms-full.txt"
+          },
+          {
+            "name": "related",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt",
+              "title": "Related"
+            },
+            "description": "Comma-separated related term fields of the dimensions of the operation, such as `disease_from_cell_line`. Every term element then has a clause on each of these fields besides its clause on the dimension, whatever `q` has, and counts the units that satisfy at least one of its clauses. If `related` is omitted or empty, a term element has the clauses on the related term fields that `q` names with the same term. `dslFields` of `GET /api/dataset` lists the related term fields with their target fields. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           {
             "name": "limit",
@@ -1270,7 +1348,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation are the same field. Choose from the fields that `detail` lists.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation are the same field, or `related` names a field that is not a related term field of a dimension of the operation. Choose from the fields that `detail` lists.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1298,7 +1376,7 @@
           "Terms"
         ],
         "summary": "List the child terms of a term annotated in a field",
-        "description": "Lists the direct child terms of `termId` that have a count above 0 in the population, in `unit`, in the order of their direct counts in the whole dataset. `count` of a child includes its descendants. The population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on `field`. To expand a term of a cross-tabulation, pass its `populationQ` as `q`. See \"Aggregations\" in /llms-full.txt.",
+        "description": "Lists the direct child terms of `termId` whose annotations have a count above 0 in the population, in `unit`, in the order of their direct counts in the whole dataset. `count` of a child includes its descendants. The population is `q`. With `facetSelfExclude`, it is `q` without the conjuncts on `field`. To expand a term of a cross-tabulation, pass its `populationQ` as `q`. See \"Aggregations\" in /llms-full.txt.",
         "operationId": "listTermChildren",
         "parameters": [
           {
@@ -1338,18 +1416,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "unit",
@@ -1407,7 +1486,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation are the same field. Choose from the fields that `detail` lists.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.\n- `invalid-dimension`: A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation are the same field, or `related` names a field that is not a related term field of a dimension of the operation. Choose from the fields that `detail` lists.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1537,18 +1616,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           }
         ],
         "responses": {
@@ -1591,7 +1671,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1655,18 +1735,19 @@
                   "type": "null"
                 }
               ],
-              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
+              "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt",
               "examples": [
                 "disease:\"MONDO:0007254\"",
                 "cell_line:\"CVCL:0030\" AND library_strategy:ATAC-seq",
                 "organism_id:9606 AND date_published:[2015-01-01 TO 2020-12-31]",
                 "cell_line:no_term",
+                "disease:\"MONDO:0007254\" OR disease_from_cell_line:\"MONDO:0007254\"",
                 "disease_status:unmapped",
                 "\"breast cancer\" AND NOT organism_id:10090"
               ],
               "title": "Q"
             },
-            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
+            "description": "The condition, in the condition language: `field:value`, `field:\"phrase\"`, `field:[a TO b]`, keywords without a field, `AND`, `OR`, `NOT`, and parentheses. If `q` is omitted or empty, the condition is the whole population. The value of an annotation term field is a term ID. `GET /api/terms` finds term IDs. A term ID matches the term and its descendants. The value `no_term` of an annotation term field matches the BioSamples without a term in the field. A related term field, such as `disease_from_cell_line`, takes a term ID of its target field, and matches the BioSamples that get the term or a descendant from an annotation of its source field. The value of `<field>_status` is a status group: `mapped`, `unmapped`, or `no_value`. The value of `library_strategy` is a target assay of `GET /api/dataset`. A keyword matches the searchable text of a BioSample. A keyword in the form of an accession matches the entries that have the accession instead. See \"Condition DSL\" in /llms-full.txt"
           },
           {
             "name": "format",
@@ -1730,7 +1811,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
+            "description": "Bad Request. The slug that ends `type` is one of:\n\n- `unexpected-token`: The condition does not parse, is longer than 4096 characters, or is blank where a condition is required, or a keyword has a wildcard. Parse, select, and keyword also return this slug if the condition that they return would be longer than 4096 characters. Fix the condition at the column that `detail` gives. Quote a value that has a colon or a space. See \"Grammar\" in /llms-full.txt.\n- `unknown-field`: A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset does not have. Use a field that `dslFields` of `GET /api/dataset` lists.\n- `invalid-date-format`: A value of `date_published` in the form `YYYY-MM-DD` is not a calendar date, such as `2020-13-45`, or a bound of a range is not a date in that form. Write the date as `YYYY-MM-DD`, such as `2020-12-31`. See \"Fields\" in /llms-full.txt.\n- `invalid-operator-for-field`: The form of a value does not fit the field, such as a range or a date on a field other than `date_published`, a value with a wildcard, or a value of `date_published` that is neither a date in the form `YYYY-MM-DD` nor a range (`2020-1-1`, a quoted date, or `\"\"`). Use `field:value` for the field, `date_published:YYYY-MM-DD` for a date, or `date_published:[a TO b]` for a range. See \"Fields\" in /llms-full.txt.\n- `invalid-value`: A value is not allowed for the field: a status that is not a status group, an assay that the dataset does not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over their limits. Use the values that `detail` lists. Find a term ID with `GET /api/terms`. See \"Fields\" and \"Keywords\" in /llms-full.txt.\n- `nest-depth-exceeded`: Groups nest deeper than 5 levels, or the condition has more than 512 nodes. Flatten the groups or split the condition. See \"Limits\" in /llms-full.txt.\n- `missing-value`: A clause on a field other than `date_published` has an empty value. Give the clause a value. See \"Fields\" in /llms-full.txt.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2233,7 +2314,7 @@
             },
             "type": "array",
             "title": "Selected",
-            "description": "The clauses that `POST /api/dsl/select` treats as already present in `toggle` mode: the top-level clauses and the clauses of a top-level OR on one field, outside any NOT. When every clause of an element is in this list, selecting the element removes the clauses"
+            "description": "The clauses that `POST /api/dsl/select` treats as already present in `toggle` mode: the top-level clauses and the clauses of a top-level OR on one field, outside any NOT. A clause on a related term field counts as a clause on its target field. When every clause of an element is in this list, selecting the element removes the clauses"
           },
           "keyword": {
             "type": "string",
@@ -2671,6 +2752,30 @@
             "type": "array",
             "title": "Operators",
             "description": "`eq` for `field:value`, `between` for `field:[a TO b]`"
+          },
+          "sourceField": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcefield",
+            "description": "For a field of kind `related_term`, the annotation field whose terms give the related terms; null for the other kinds"
+          },
+          "targetField": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetfield",
+            "description": "For a field of kind `related_term`, the annotation field that the related terms belong to. A clause on the field counts as a clause on this field in self-exclusion and in element selection; null for the other kinds"
           }
         },
         "additionalProperties": false,
@@ -2678,7 +2783,9 @@
         "required": [
           "name",
           "kind",
-          "operators"
+          "operators",
+          "sourceField",
+          "targetField"
         ],
         "title": "DslFieldDescription"
       },
@@ -2700,7 +2807,7 @@
             },
             "type": "array",
             "title": "Clauses",
-            "description": "The clauses that select what the element counts"
+            "description": "The clauses that select what the element counts. A term element can have clauses on related term fields after the clause on the dimension, and then counts the units that satisfy at least one of its clauses. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           "count": {
             "type": "integer",
@@ -3012,6 +3119,14 @@
             "type": "object",
             "title": "Annotations",
             "description": "Annotations per annotation field name"
+          },
+          "relatedTerms": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedTerm"
+            },
+            "type": "array",
+            "title": "Relatedterms",
+            "description": "The related terms of the BioSample that satisfy a clause of `q` on a related term field, in the order of the related term fields of the dataset; empty when `q` has no such clause"
           }
         },
         "additionalProperties": false,
@@ -3026,9 +3141,72 @@
           "bioprojects",
           "datePublished",
           "chipAtlas",
-          "annotations"
+          "annotations",
+          "relatedTerms"
         ],
         "title": "EntryItem"
+      },
+      "EntryRelatedTerm": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Related term field, such as `disease_from_cell_line`"
+          },
+          "termId": {
+            "type": "string",
+            "title": "Termid",
+            "description": "ID of the related term, a term of the target field of the related term field"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Label of the related term"
+          },
+          "sourceTermId": {
+            "type": "string",
+            "title": "Sourcetermid",
+            "description": "ID of the annotation term of the BioSample, in the source field, that gives the related term"
+          },
+          "sourceLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcelabel",
+            "description": "Label of that annotation term"
+          },
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/Clause-Output"
+            },
+            "type": "array",
+            "title": "Clauses",
+            "description": "The clause on the related term field and the related term"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "termId",
+          "label",
+          "sourceTermId",
+          "sourceLabel",
+          "clauses"
+        ],
+        "title": "EntryRelatedTerm"
       },
       "EntryResponse": {
         "properties": {
@@ -3097,6 +3275,14 @@
             "type": "array",
             "title": "Annotations"
           },
+          "relatedTerms": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRelatedTerm"
+            },
+            "type": "array",
+            "title": "Relatedterms",
+            "description": "Every related term of the BioSample, in the order of the related term fields of the dataset. See \"Related terms\" in /llms-full.txt"
+          },
           "experiments": {
             "items": {
               "$ref": "#/components/schemas/EntryExperiment"
@@ -3124,6 +3310,7 @@
           "run",
           "metadata",
           "annotations",
+          "relatedTerms",
           "experiments",
           "bioprojects"
         ],
@@ -3228,6 +3415,7 @@
         "type": "string",
         "enum": [
           "term",
+          "related_term",
           "status",
           "assay",
           "organism",
@@ -3434,7 +3622,7 @@
             },
             "type": "array",
             "title": "Selected",
-            "description": "The clauses that `POST /api/dsl/select` treats as already present in `toggle` mode: the top-level clauses and the clauses of a top-level OR on one field, outside any NOT. When every clause of an element is in this list, selecting the element removes the clauses"
+            "description": "The clauses that `POST /api/dsl/select` treats as already present in `toggle` mode: the top-level clauses and the clauses of a top-level OR on one field, outside any NOT. A clause on a related term field counts as a clause on its target field. When every clause of an element is in this list, selecting the element removes the clauses"
           },
           "keyword": {
             "type": "string",
@@ -3627,6 +3815,60 @@
         ],
         "title": "ProjectsResponse"
       },
+      "RelatedTerm": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Related term field, such as `disease_from_cell_line`"
+          },
+          "termId": {
+            "type": "string",
+            "title": "Termid",
+            "description": "ID of the related term, a term of the target field of the related term field"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Label of the related term"
+          },
+          "sourceTermId": {
+            "type": "string",
+            "title": "Sourcetermid",
+            "description": "ID of the annotation term of the BioSample, in the source field, that gives the related term"
+          },
+          "sourceLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcelabel",
+            "description": "Label of that annotation term"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "termId",
+          "label",
+          "sourceTermId",
+          "sourceLabel"
+        ],
+        "title": "RelatedTerm",
+        "description": "A term that a BioSample gets in the target field of a related term field from an annotation of another field."
+      },
       "SelectRequest": {
         "properties": {
           "q": {
@@ -3657,7 +3899,7 @@
               "narrow"
             ],
             "title": "Mode",
-            "description": "`toggle` adds each clause, or removes the clauses when all of them are present. `narrow` adds each clause as a new AND conjunct.",
+            "description": "`toggle` adds each clause, or removes the clauses when all of them are present. `narrow` adds the clauses as new AND conjuncts, and first joins the clauses of one dimension with OR.",
             "default": "toggle"
           }
         },
@@ -3779,12 +4021,17 @@
             },
             "type": "array",
             "title": "Clauses",
-            "description": "The clauses that select what the element counts"
+            "description": "The clauses that select what the element counts. A term element can have clauses on related term fields after the clause on the dimension, and then counts the units that satisfy at least one of its clauses. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           "count": {
             "type": "integer",
             "title": "Count",
             "description": "Count of the units that have the element, in the unit of the request"
+          },
+          "relatedCount": {
+            "type": "integer",
+            "title": "Relatedcount",
+            "description": "Count of the units that satisfy a clause of the element on a related term field and do not satisfy its clause on the dimension; 0 when the element has no clause on a related term field"
           },
           "countExact": {
             "type": "integer",
@@ -3799,7 +4046,7 @@
           "hasChildren": {
             "type": "boolean",
             "title": "Haschildren",
-            "description": "Whether a direct child term has a count above 0 in the population of the list, in the unit"
+            "description": "Whether the annotations of a direct child term have a count above 0 in the population of the list, in the unit"
           },
           "parents": {
             "items": {
@@ -3817,6 +4064,7 @@
           "label",
           "clauses",
           "count",
+          "relatedCount",
           "countExact",
           "countSelected",
           "hasChildren",
@@ -3868,7 +4116,12 @@
           "count": {
             "type": "integer",
             "title": "Count",
-            "description": "Count of the units in the population of the field that have the term or a descendant"
+            "description": "Count of the units in the population of the field that have the term or a descendant, or that satisfy a clause of the hit on a related term field"
+          },
+          "relatedCount": {
+            "type": "integer",
+            "title": "Relatedcount",
+            "description": "Count of the units that satisfy a clause of the hit on a related term field and do not satisfy its clause on the field; 0 when the hit has no clause on a related term field"
           },
           "matchedSynonym": {
             "anyOf": [
@@ -3887,7 +4140,8 @@
               "$ref": "#/components/schemas/Clause-Output"
             },
             "type": "array",
-            "title": "Clauses"
+            "title": "Clauses",
+            "description": "The clauses that select what the hit counts: the clause on the field, and then the clauses on related term fields that the hit has as an element has them. See \"Related terms in aggregations\" in /llms-full.txt"
           }
         },
         "additionalProperties": false,
@@ -3900,6 +4154,7 @@
           "path",
           "descendantCount",
           "count",
+          "relatedCount",
           "matchedSynonym",
           "clauses"
         ],
@@ -4289,7 +4544,8 @@
               "$ref": "#/components/schemas/Clause-Output"
             },
             "type": "array",
-            "title": "Clauses"
+            "title": "Clauses",
+            "description": "The clauses that select what the element counts. A term element can have clauses on related term fields after the clause on the dimension, and then counts the units that satisfy at least one of its clauses. See \"Related terms in aggregations\" in /llms-full.txt"
           },
           "points": {
             "items": {

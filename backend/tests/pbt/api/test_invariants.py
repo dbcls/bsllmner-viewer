@@ -13,9 +13,9 @@ from hypothesis import strategies as st
 
 from bsllmner_viewer.dsl.ast import BoolOp, FieldClause, FreeText, Node, Range
 from bsllmner_viewer.dsl.transform import conjuncts, from_conjuncts, replace_keywords
-from tests.api_helpers import accessions, and_clauses, condition_q, count
+from tests.api_helpers import TARGETS, accessions, and_clauses, clause_text, condition_q, count
 from tests.strategies import UNITS, conditions, dataset_clauses
-from tests.synthetic import ANNOTATED
+from tests.synthetic import ANNOTATED, RELATED_TERM_FIELDS
 
 DIMENSIONS = (
     "cell_line",
@@ -29,41 +29,89 @@ DIMENSIONS = (
 )
 
 
-@settings(max_examples=40)
-@given(conditions, st.sampled_from(DIMENSIONS), st.sampled_from(UNITS), st.booleans())
-def test_element_count_equals_population_and_element(
-    client: TestClient, ast: Node | None, dim: str, unit: str, excl: bool
+def _related_of(dims: tuple[str, ...]) -> list[str]:
+    """The related term fields of the dimensions, in the order of the dataset."""
+    return [name for name, _, target in RELATED_TERM_FIELDS if target in dims]
+
+
+def related_params(*dims: str) -> st.SearchStrategy[str | None]:
+    """A value of `related` for a request with the dimensions: omitted, or some related term fields of them."""
+    names = _related_of(dims)
+    if not names:
+        return st.none()
+    return st.one_of(st.none(), st.lists(st.sampled_from(names), min_size=1, unique=True).map(",".join))
+
+
+def with_related(params: dict[str, Any], related: str | None) -> dict[str, Any]:
+    return params if related is None else {**params, "related": related}
+
+
+def _check_related_clauses(
+    client: TestClient, dim: str, related: str | None, pop: str | None, element: dict[str, Any], unit: str
 ) -> None:
-    body = client.get(
-        "/api/distribution",
-        params={"field": dim, "unit": unit, "q": condition_q(ast) or "", "facetSelfExclude": str(excl).lower()},
-    ).json()
+    """An element has the clause on its dimension, then the clauses on its related term fields. Its `relatedCount`
+    is the count of the population that satisfies one of the related term clauses and not the clause on the dimension.
+    """
+    on_dimension, *on_related = element["clauses"]
+    assert (on_dimension["field"], on_dimension["value"]) == (dim, element["value"])
+    assert all(TARGETS[c["field"]] == dim and c["value"] == element["value"] for c in on_related)
+    if related is not None:
+        assert [c["field"] for c in on_related] == [n for n in _related_of((dim,)) if n in related.split(",")]
+    if "relatedCount" in element:
+        only_related = f"({and_clauses(pop, on_related)}) AND NOT {clause_text(on_dimension)}"
+        assert element["relatedCount"] == (count(client, only_related, unit) if on_related else 0), element
+
+
+dimension_with_related = st.sampled_from(DIMENSIONS).flatmap(lambda d: st.tuples(st.just(d), related_params(d)))
+
+
+@settings(max_examples=60)
+@given(conditions, dimension_with_related, st.sampled_from(UNITS), st.booleans())
+def test_element_count_equals_population_and_element(
+    client: TestClient, ast: Node | None, dimension: tuple[str, str | None], unit: str, excl: bool
+) -> None:
+    dim, related = dimension
+    params = {"field": dim, "unit": unit, "q": condition_q(ast) or "", "facetSelfExclude": str(excl).lower()}
+    body = client.get("/api/distribution", params=with_related(params, related)).json()
     if not excl:
         assert body["populationQ"] == condition_q(ast)
     assert body["total"] == count(client, body["populationQ"], unit)
     for element in body["elements"][:4]:
         assert element["count"] == count(client, and_clauses(body["populationQ"], element["clauses"]), unit), element
+        if dim in ANNOTATED:
+            _check_related_clauses(client, dim, related, body["populationQ"], element, unit)
+        else:
+            assert len(element["clauses"]) == 1
+            assert "relatedCount" not in element
 
 
-@settings(max_examples=25)
-@given(conditions, st.sampled_from(UNITS), st.booleans())
-def test_crosstab_cells_and_margins_match_counts(client: TestClient, ast: Node | None, unit: str, excl: bool) -> None:
-    body = client.get(
-        "/api/crosstab",
-        params={
-            "row": "disease",
-            "col": "library_strategy",
-            "unit": unit,
-            "q": condition_q(ast) or "",
-            "limit": 3,
-            "facetSelfExclude": str(excl).lower(),
-        },
-    ).json()
+_CROSSTAB_AXES = (("disease", "library_strategy"), ("disease", "tissue"), ("tissue", "cell_line"))
+axes_with_related = st.sampled_from(_CROSSTAB_AXES).flatmap(lambda a: st.tuples(st.just(a), related_params(*a)))
+
+
+@settings(max_examples=40)
+@given(conditions, axes_with_related, st.sampled_from(UNITS), st.booleans())
+def test_crosstab_cells_and_margins_match_counts(
+    client: TestClient, ast: Node | None, axes: tuple[tuple[str, str], str | None], unit: str, excl: bool
+) -> None:
+    (row_dim, col_dim), related = axes
+    params = {
+        "row": row_dim,
+        "col": col_dim,
+        "unit": unit,
+        "q": condition_q(ast) or "",
+        "limit": 3,
+        "facetSelfExclude": str(excl).lower(),
+    }
+    body = client.get("/api/crosstab", params=with_related(params, related)).json()
     pop = body["populationQ"]
     for row in body["rows"]:
         assert row["count"] == count(client, and_clauses(pop, row["clauses"]), unit)
+        _check_related_clauses(client, row_dim, related, pop, row, unit)
     for col in body["cols"]:
         assert col["count"] == count(client, and_clauses(pop, col["clauses"]), unit)
+        if col_dim in ANNOTATED:
+            _check_related_clauses(client, col_dim, related, pop, col, unit)
     assert body["total"] == count(client, pop, unit)
     rows = {r["value"]: r for r in body["rows"]}
     cols = {c["value"]: c for c in body["cols"]}
@@ -80,22 +128,21 @@ def _narrow(client: TestClient, q: str | None, clauses: list[dict[str, str]]) ->
     return None if body["dsl"] is None else str(body["dsl"])
 
 
-@settings(max_examples=25)
-@given(conditions, st.sampled_from(UNITS), st.booleans())
+@settings(max_examples=40)
+@given(conditions, axes_with_related, st.sampled_from(UNITS), st.booleans())
 def test_narrowing_to_a_cell_matches_the_count_of_the_cell(
-    client: TestClient, ast: Node | None, unit: str, excl: bool
+    client: TestClient, ast: Node | None, axes: tuple[tuple[str, str], str | None], unit: str, excl: bool
 ) -> None:
-    body = client.get(
-        "/api/crosstab",
-        params={
-            "row": "disease",
-            "col": "library_strategy",
-            "unit": unit,
-            "q": condition_q(ast) or "",
-            "limit": 3,
-            "facetSelfExclude": str(excl).lower(),
-        },
-    ).json()
+    (row_dim, col_dim), related = axes
+    params = {
+        "row": row_dim,
+        "col": col_dim,
+        "unit": unit,
+        "q": condition_q(ast) or "",
+        "limit": 3,
+        "facetSelfExclude": str(excl).lower(),
+    }
+    body = client.get("/api/crosstab", params=with_related(params, related)).json()
     rows = {r["value"]: r for r in body["rows"]}
     cols = {c["value"]: c for c in body["cols"]}
     for cell in body["cells"][:6]:
@@ -103,11 +150,17 @@ def test_narrowing_to_a_cell_matches_the_count_of_the_cell(
         assert cell["count"] == count(client, _narrow(client, body["populationQ"], clauses), unit), cell
 
 
-@settings(max_examples=25)
-@given(conditions, st.sampled_from(UNITS), st.booleans(), st.sampled_from([None, "disease", "library_strategy"]))
+trend_field_with_related = st.sampled_from([None, "disease", "tissue", "library_strategy"]).flatmap(
+    lambda f: st.tuples(st.just(f), st.none() if f is None else related_params(f))
+)
+
+
+@settings(max_examples=40)
+@given(conditions, st.sampled_from(UNITS), st.booleans(), trend_field_with_related)
 def test_trend_points_match_counts(
-    client: TestClient, ast: Node | None, unit: str, excl: bool, field: str | None
+    client: TestClient, ast: Node | None, unit: str, excl: bool, dimension: tuple[str | None, str | None]
 ) -> None:
+    field, related = dimension
     params: dict[str, str | int] = {
         "unit": unit,
         "q": condition_q(ast) or "",
@@ -116,14 +169,17 @@ def test_trend_points_match_counts(
     }
     if field:
         params["field"] = field
-    body = client.get("/api/trend", params=params).json()
+    body = client.get("/api/trend", params=with_related(params, related)).json()
     assert body["years"] == sorted(set(body["years"]))
     assert [p["year"] for p in body["total"]] == body["years"]
     for point in body["total"][:3]:
         assert point["count"] == count(client, and_clauses(body["totalPopulationQ"], point["clauses"]), unit), point
     for series in body["series"]:
         assert [p["year"] for p in series["points"]] == body["years"]
+        if field in ANNOTATED:
+            _check_related_clauses(client, field, related, body["populationQ"], series, unit)
         for point in series["points"][:2]:
+            assert point["clauses"][:-1] == series["clauses"]
             assert point["count"] == count(client, _narrow(client, body["populationQ"], point["clauses"]), unit)
     if unit != "bioproject":
         # A BioSample has one publication year at most, so the points add up to the matches that have a year.
@@ -201,28 +257,28 @@ def test_default_elements_contain_every_element_the_condition_names_and_never_no
     named = set()
     for conj in conjuncts:
         leaves = conj["rules"] if conj.get("op") == "OR" else [conj]
-        if all("rules" not in leaf and leaf.get("field") == dim for leaf in leaves):
+        # A clause on a related term field of the dimension names an element as a clause on the dimension does.
+        if all("rules" not in leaf and TARGETS.get(leaf.get("field"), leaf.get("field")) == dim for leaf in leaves):
             named |= {leaf["value"] for leaf in leaves if "value" in leaf}
     elements = {e["value"] for e in body["elements"]}
     assert named - {"no_term"} <= elements
     assert "no_term" not in elements
 
 
-@settings(max_examples=20)
+@settings(max_examples=30)
 @given(
     conditions,
     st.sampled_from(["", "cancer", "c", "MONDO", "liver", "dex", "CVCL:0031"]),
     st.sampled_from(UNITS),
     st.booleans(),
+    related_params(*ANNOTATED),
 )
 def test_term_hits_match_counts_in_the_population_of_their_field(
-    client: TestClient, ast: Node | None, query: str, unit: str, excl: bool
+    client: TestClient, ast: Node | None, query: str, unit: str, excl: bool, related: str | None
 ) -> None:
     flag = str(excl).lower()
-    body = client.get(
-        "/api/terms",
-        params={"query": query, "q": condition_q(ast) or "", "unit": unit, "limit": 6, "facetSelfExclude": flag},
-    ).json()
+    params = {"query": query, "q": condition_q(ast) or "", "unit": unit, "limit": 6, "facetSelfExclude": flag}
+    body = client.get("/api/terms", params=with_related(params, related)).json()
     for hit in body["terms"]:
         single = client.get(
             "/api/terms",
@@ -235,6 +291,8 @@ def test_term_hits_match_counts_in_the_population_of_their_field(
             },
         ).json()
         assert hit["count"] == count(client, and_clauses(single["populationQ"], hit["clauses"]), unit), hit
+        element = {"value": hit["termId"], "clauses": hit["clauses"], "relatedCount": hit["relatedCount"]}
+        _check_related_clauses(client, hit["field"], related, single["populationQ"], element, unit)
 
 
 @settings(max_examples=25)
@@ -270,7 +328,9 @@ def test_term_count_equals_the_count_of_the_term_and_its_descendants(
             "/api/terms/children",
             params={"field": field, "termId": element["value"], "q": condition_q(ast) or "", "facetSelfExclude": flag},
         ).json()
-        alternatives = " OR ".join(f'{field}:"{c["value"]}"' for c in [element, *children["children"]])
+        # The element counts what its own clauses match, and what the term matches through its child terms.
+        own = [clause_text(clause) for clause in element["clauses"]]
+        alternatives = " OR ".join([*own, *(f'{field}:"{c["value"]}"' for c in children["children"])])
         q = f"({alternatives})" if body["populationQ"] is None else f"({body['populationQ']}) AND ({alternatives})"
         assert element["count"] == count(client, q, "biosample")
 

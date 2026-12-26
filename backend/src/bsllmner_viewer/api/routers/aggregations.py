@@ -9,7 +9,14 @@ import duckdb
 from fastapi import APIRouter, Query
 
 from bsllmner_viewer.api.common import aggregation_population, q_of, split_csv, version_ref
-from bsllmner_viewer.api.deps import FacetSelfExcludeParam, QParam, StoreDep, UnitParam, parse_condition
+from bsllmner_viewer.api.deps import (
+    FacetSelfExcludeParam,
+    QParam,
+    RelatedParam,
+    StoreDep,
+    UnitParam,
+    parse_condition,
+)
 from bsllmner_viewer.api.problems import AGGREGATION_SLUGS, ApiError, error_responses
 from bsllmner_viewer.api.queries import aggregate
 from bsllmner_viewer.api.queries.core import Population, population
@@ -20,6 +27,8 @@ from bsllmner_viewer.api.queries.dimensions import (
     default_elements,
     dimension,
     labels_for,
+    named_related,
+    related_fields,
 )
 from bsllmner_viewer.api.schemas import (
     MAX_ELEMENTS,
@@ -115,7 +124,8 @@ def _elements(
     chosen = default_elements(cur, dim, pop, limit)
     if dim.kind in NAMED_BY_CONDITION:
         # `no_term` is a value of a term field, and not a term, so it is not an element.
-        chosen.extend(value for value in named_values(ast, dim.name) if value not in chosen and value != NO_TERM)
+        named_by_q = named_values(ast, dim.name, fields.targets)
+        chosen.extend(value for value in named_by_q if value not in chosen and value != NO_TERM)
     return chosen
 
 
@@ -128,9 +138,11 @@ def _elements(
     description=(
         "Counts the population per element of the dimension `field`, in `unit`. The population is `q`, or `q` without "
         "the conjuncts on `field` with `facetSelfExclude`. `total` is the count of the population. An element counts "
-        "the units that have its value. For a term dimension, the units have the term or one of its descendants. "
+        "the units that have its value. For a term dimension, the units have the term or one of its descendants, or "
+        "satisfy a clause of the element on a related term field. "
         "The Distribution view of the UI calls this operation once per field. "
-        'See "Aggregations" and "Default elements" in /llms-full.txt for the elements and their order.'
+        'See "Aggregations", "Related terms in aggregations", and "Default elements" in /llms-full.txt for the '
+        "elements and their order."
     ),
 )
 def get_distribution(
@@ -140,19 +152,22 @@ def get_distribution(
     unit: UnitParam = "biosample",
     facet_self_exclude: FacetSelfExcludeParam = False,
     elements: Annotated[str | None, Query(description=_ELEMENTS)] = None,
+    related: RelatedParam = None,
     limit: LimitParam = 10,
 ) -> DistributionResponse:
     dim = dimension(store.field_set, field)
+    named = named_related(store.field_set, [dim], split_csv(related))
     ast = parse_condition(store, q)
-    pop_ast = aggregation_population(ast, [dim.name], facet_self_exclude)
+    shown = related_fields(store.field_set, dim, ast, named)
+    pop_ast = aggregation_population(ast, [dim.name], facet_self_exclude, store.field_set)
     pop = population(pop_ast, store.field_set)
     with store.cursor(heavy=True) as cur:
         chosen = _elements(cur, store.field_set, dim, elements, ast, pop, limit)
         total = aggregate.population_total(cur, pop, unit)
-        counts = aggregate.element_counts(cur, pop, dim, chosen, unit)
+        counts = aggregate.element_counts(cur, pop, dim, chosen, unit, shown)
         chosen = _ordered(dim, elements, chosen, counts)
         labels = labels_for(cur, dim, chosen, store.organism_names)
-        out = aggregate.axis_elements(cur, pop, dim, chosen, unit, labels, counts)
+        out = aggregate.axis_elements(cur, pop, dim, chosen, unit, labels, counts, shown)
         without_term: int | None = None
         if dim.kind == "term":
             no_term = clause(dim.name, NO_TERM)
@@ -205,25 +220,33 @@ def get_crosstab(
             alias="colElements", description=f"Elements of the columns. Omitted means the default elements. {_ELEMENTS}"
         ),
     ] = None,
+    related: RelatedParam = None,
     limit: CrosstabLimitParam = 10,
 ) -> CrosstabResponse:
     row_dim = dimension(store.field_set, row)
     col_dim = dimension(store.field_set, col)
     if row_dim.name == col_dim.name:
         raise ApiError("invalid-dimension", 400, f"the row and the column cannot both be {row_dim.name}")
+    named = named_related(store.field_set, [row_dim, col_dim], split_csv(related))
     ast = parse_condition(store, q)
-    pop_ast = aggregation_population(ast, [row_dim.name, col_dim.name], facet_self_exclude)
+    row_shown = related_fields(store.field_set, row_dim, ast, named)
+    col_shown = related_fields(store.field_set, col_dim, ast, named)
+    pop_ast = aggregation_population(ast, [row_dim.name, col_dim.name], facet_self_exclude, store.field_set)
     pop = population(pop_ast, store.field_set)
     with store.cursor(heavy=True) as cur:
         rows_chosen = _elements(cur, store.field_set, row_dim, row_elements, ast, pop, limit)
         cols_chosen = _elements(cur, store.field_set, col_dim, col_elements, ast, pop, limit)
-        result = aggregate.crosstab(cur, pop, row_dim, rows_chosen, col_dim, cols_chosen, unit)
+        result = aggregate.crosstab(cur, pop, row_dim, rows_chosen, col_dim, cols_chosen, unit, row_shown, col_shown)
         rows_chosen = _ordered(row_dim, row_elements, rows_chosen, result.row_counts)
         cols_chosen = _ordered(col_dim, col_elements, cols_chosen, result.col_counts)
         row_labels = labels_for(cur, row_dim, rows_chosen, store.organism_names)
         col_labels = labels_for(cur, col_dim, cols_chosen, store.organism_names)
-        row_elements_out = aggregate.axis_elements(cur, pop, row_dim, rows_chosen, unit, row_labels, result.row_counts)
-        col_elements_out = aggregate.axis_elements(cur, pop, col_dim, cols_chosen, unit, col_labels, result.col_counts)
+        row_elements_out = aggregate.axis_elements(
+            cur, pop, row_dim, rows_chosen, unit, row_labels, result.row_counts, row_shown
+        )
+        col_elements_out = aggregate.axis_elements(
+            cur, pop, col_dim, cols_chosen, unit, col_labels, result.col_counts, col_shown
+        )
     cells: list[Cell] = []
     for r in rows_chosen:
         for c in cols_chosen:
@@ -296,6 +319,7 @@ def get_trend(
     unit: UnitParam = "biosample",
     facet_self_exclude: FacetSelfExcludeParam = False,
     elements: Annotated[str | None, Query(description=f"Elements of the series. {_TREND_ELEMENTS}")] = None,
+    related: RelatedParam = None,
     limit: TrendLimitParam = 5,
     year_from: Annotated[
         int | None, Query(alias="yearFrom", description="First year to return; omitted means no lower limit")
@@ -308,11 +332,14 @@ def get_trend(
     dim = None if field is None else dimension(store.field_set, field)
     if dim is not None and dim.kind == "date":
         raise ApiError("invalid-dimension", 400, "the trend dimension cannot be date_published")
+    named = named_related(store.field_set, [] if dim is None else [dim], split_csv(related))
     ast = parse_condition(store, q)
-    total_ast = aggregation_population(ast, [date_dim.name], facet_self_exclude)
+    total_ast = aggregation_population(ast, [date_dim.name], facet_self_exclude, store.field_set)
     total_pop = population(total_ast, store.field_set)
     series_ast = (
-        total_ast if dim is None else aggregation_population(ast, [dim.name, date_dim.name], facet_self_exclude)
+        total_ast
+        if dim is None
+        else aggregation_population(ast, [dim.name, date_dim.name], facet_self_exclude, store.field_set)
     )
     series: list[TrendSeries] = []
     with store.cursor(heavy=True) as cur:
@@ -323,8 +350,9 @@ def get_trend(
         span = _year_span(total_counts)
         if dim is not None:
             pop = population(series_ast, store.field_set)
+            shown = related_fields(store.field_set, dim, ast, named)
             chosen = _elements(cur, store.field_set, dim, elements, ast, pop, limit)
-            series_years, counts = aggregate.trend(cur, pop, dim, chosen, unit)
+            series_years, counts = aggregate.trend(cur, pop, dim, chosen, unit, shown)
             over_years: dict[str, int] = {}
             for (element, _year), n in counts.items():
                 over_years[element] = over_years.get(element, 0) + n
@@ -337,12 +365,12 @@ def get_trend(
                 TrendSeries(
                     value=e,
                     label=labels.get(e, e),
-                    clauses=clauses_for(dim, e),
+                    clauses=clauses_for(dim, e, shown),
                     points=[
                         TrendPoint(
                             year=y,
                             count=counts.get((e, y), 0),
-                            clauses=[*clauses_for(dim, e), *clauses_for(date_dim, str(y))],
+                            clauses=[*clauses_for(dim, e, shown), *clauses_for(date_dim, str(y))],
                         )
                         for y in years
                     ],

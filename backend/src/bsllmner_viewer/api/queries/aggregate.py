@@ -8,7 +8,14 @@ from dataclasses import dataclass
 import duckdb
 
 from bsllmner_viewer.api.queries.core import Population, bp_join, count_expr, population_years
-from bsllmner_viewer.api.queries.dimensions import Membership, clauses_for, membership
+from bsllmner_viewer.api.queries.dimensions import (
+    NO_RELATED,
+    Membership,
+    RelatedFields,
+    clauses_for,
+    membership,
+    related_membership,
+)
 from bsllmner_viewer.api.schemas import Element, TermElement, Unit
 from bsllmner_viewer.dsl.fields import MAPPED_EXACT, MAPPED_SELECTED, FieldDef
 
@@ -25,12 +32,37 @@ def population_total(cur: duckdb.DuckDBPyConnection, pop: Population, unit: Unit
 
 
 def element_counts(
-    cur: duckdb.DuckDBPyConnection, pop: Population, dim: FieldDef, elements: list[str], unit: Unit
+    cur: duckdb.DuckDBPyConnection,
+    pop: Population,
+    dim: FieldDef,
+    elements: list[str],
+    unit: Unit,
+    related: RelatedFields = NO_RELATED,
 ) -> dict[str, int]:
     """Count of each element in the population, in the unit."""
     if not elements:
         return {}
-    member = membership(dim, elements)
+    return _counts(cur, pop, membership(dim, elements, related), elements, unit)
+
+
+def related_counts(
+    cur: duckdb.DuckDBPyConnection,
+    pop: Population,
+    dim: FieldDef,
+    elements: list[str],
+    unit: Unit,
+    related: RelatedFields,
+) -> dict[str, int]:
+    """Count of each element among the units that have the element only through a related term field of the element."""
+    added = related_membership(dim, elements, related) if dim.kind == "term" else None
+    if added is None:
+        return dict.fromkeys(elements, 0)
+    return _counts(cur, pop, added, elements, unit)
+
+
+def _counts(
+    cur: duckdb.DuckDBPyConnection, pop: Population, member: Membership, elements: list[str], unit: Unit
+) -> dict[str, int]:
     rows = cur.execute(
         f"WITH {pop.cte(cur)}, m AS ({member.sql}) "
         f"SELECT m.element, {count_expr(unit, 'm')} FROM m {bp_join(unit, 'm')} GROUP BY m.element",
@@ -108,17 +140,20 @@ def term_elements(
     unit: Unit,
     labels: dict[str, str],
     counts: dict[str, int],
+    related: RelatedFields = NO_RELATED,
 ) -> list[TermElement]:
     """Term elements with the counts of their mapped statuses, whether child terms have counts, and parents in `ids`."""
     statuses = term_status_counts(cur, pop, dim, ids, unit)
     children = has_children(cur, pop, dim, ids, unit)
     parents = parents_within(cur, ids)
+    added = related_counts(cur, pop, dim, ids, unit, related)
     return [
         TermElement(
             value=e,
             label=labels.get(e, e),
-            clauses=clauses_for(dim, e),
+            clauses=clauses_for(dim, e, related),
             count=counts.get(e, 0),
+            related_count=added.get(e, 0),
             count_exact=statuses.get(e, (0, 0))[0],
             count_selected=statuses.get(e, (0, 0))[1],
             has_children=children.get(e, False),
@@ -136,10 +171,11 @@ def axis_elements(
     unit: Unit,
     labels: dict[str, str],
     counts: dict[str, int],
+    related: RelatedFields = NO_RELATED,
 ) -> list[TermElement | Element]:
     """Elements of a dimension: term dimensions carry the term details, the others only the count."""
     if dim.kind == "term":
-        return [*term_elements(cur, pop, dim, ids, unit, labels, counts)]
+        return [*term_elements(cur, pop, dim, ids, unit, labels, counts, related)]
     return [Element(value=e, label=labels.get(e, e), clauses=clauses_for(dim, e), count=counts.get(e, 0)) for e in ids]
 
 
@@ -159,14 +195,16 @@ def crosstab(
     col_dim: FieldDef,
     col_elements: list[str],
     unit: Unit,
+    row_related: RelatedFields = NO_RELATED,
+    col_related: RelatedFields = NO_RELATED,
 ) -> CrosstabResult:
     total = population_total(cur, pop, unit)
-    row_counts = element_counts(cur, pop, row_dim, row_elements, unit)
-    col_counts = element_counts(cur, pop, col_dim, col_elements, unit)
+    row_counts = element_counts(cur, pop, row_dim, row_elements, unit, row_related)
+    col_counts = element_counts(cur, pop, col_dim, col_elements, unit, col_related)
     cells: dict[tuple[str, str], int] = {}
     if row_elements and col_elements:
-        rm: Membership = membership(row_dim, row_elements)
-        cm: Membership = membership(col_dim, col_elements)
+        rm: Membership = membership(row_dim, row_elements, row_related)
+        cm: Membership = membership(col_dim, col_elements, col_related)
         rows = cur.execute(
             f"WITH {pop.cte(cur)}, rm AS ({rm.sql}), cm AS ({cm.sql}), "
             "m AS (SELECT rm.biosample, rm.experiment, rm.element AS row_e, cm.element AS col_e "
@@ -229,13 +267,18 @@ def trend_total(cur: duckdb.DuckDBPyConnection, pop: Population, unit: Unit) -> 
 
 
 def trend(
-    cur: duckdb.DuckDBPyConnection, pop: Population, dim: FieldDef, elements: list[str], unit: Unit
+    cur: duckdb.DuckDBPyConnection,
+    pop: Population,
+    dim: FieldDef,
+    elements: list[str],
+    unit: Unit,
+    related: RelatedFields = NO_RELATED,
 ) -> tuple[list[int], dict[tuple[str, int], int]]:
     """Counts per (element, publication year) and the sorted years present in the population."""
     years = population_years(cur, pop)
     if not elements:
         return years, {}
-    member = membership(dim, elements)
+    member = membership(dim, elements, related)
     rows = cur.execute(
         f"WITH {pop.cte(cur)}, m AS ({member.sql}) "
         "SELECT m.element, p.year, "

@@ -4,7 +4,7 @@ import type { TermHit, TermResponse } from "~/lib/api/types"
 import { termHitRowProps, termPanelDetails } from "~/lib/terms"
 
 describe("termHitRowProps", () => {
-  const hit: TermHit = { field: "disease", termId: "MONDO:1", label: null, ontology: "MONDO", path: [], descendantCount: 0, count: 1234, matchedSynonym: null, clauses: [] }
+  const hit: TermHit = { field: "disease", termId: "MONDO:1", label: null, ontology: "MONDO", path: [], descendantCount: 0, count: 1234, relatedCount: 0, matchedSynonym: null, clauses: [] }
 
   it("names the field only for a search of every field, and shows the term ID for a term without a label", () => {
     expect("field" in termHitRowProps(hit, false, "x")).toBe(false)

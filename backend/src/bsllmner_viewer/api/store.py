@@ -19,7 +19,7 @@ import duckdb
 import orjson
 
 from bsllmner_viewer.api.limits import DeadlineCursor, Gate, Limits, query_clock
-from bsllmner_viewer.dsl.fields import FieldSet
+from bsllmner_viewer.dsl.fields import FieldSet, RelatedTermFieldSpec
 from bsllmner_viewer.store.organisms import ORGANISM_NAMES
 from bsllmner_viewer.store.version import DatasetVersion, SchemaVersionError, read_version, require_current_schema
 
@@ -113,7 +113,16 @@ class Store:
                 """
             ).fetchall()
         )
-        self.field_set = FieldSet(tuple(f.name for f in self.fields), tuple(self.version.target_assays))
+        self.field_set = FieldSet(
+            tuple(f.name for f in self.fields),
+            tuple(self.version.target_assays),
+            [
+                RelatedTermFieldSpec(name=name, source_field=source, target_field=target)
+                for name, source, target in self._con.execute(
+                    "SELECT name, source_field, target_field FROM ref_related_term_field ORDER BY position"
+                ).fetchall()
+            ],
+        )
         self.organism_names: dict[int, str | None] = {
             int(organism_id): name for organism_id, name in self._con.execute(ORGANISM_NAMES).fetchall()
         }

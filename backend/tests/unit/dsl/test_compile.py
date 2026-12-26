@@ -6,7 +6,7 @@ import pytest
 from bsllmner_viewer.dsl.ast import FreeText, Node, not_
 from bsllmner_viewer.dsl.compile import compile_condition
 from bsllmner_viewer.dsl.errors import DslError, ErrorType
-from bsllmner_viewer.dsl.fields import FieldSet
+from bsllmner_viewer.dsl.fields import FieldSet, RelatedTermFieldSpec
 from bsllmner_viewer.dsl.parser import parse
 
 FIELDS = FieldSet(("disease",))
@@ -176,3 +176,66 @@ def test_compile_keyword_tables_without_a_keyword_has_no_table() -> None:
     assert compile_condition(parse("organism_id:9606"), FIELDS, keyword_tables=True).tables == []
     assert compile_condition(None, FIELDS, keyword_tables=True).tables == []
     assert compile_condition(parse("liver"), FIELDS).tables == []
+
+
+RELATED_FIELDS = FieldSet(
+    ("cell_line", "disease", "tissue"),
+    related_term_fields=[
+        RelatedTermFieldSpec("disease_from_cell_line", "cell_line", "disease"),
+        RelatedTermFieldSpec("tissue_from_cell_line_origin", "cell_line", "tissue"),
+    ],
+)
+
+
+def test_compile_related_term_names_the_related_term_field_and_the_term() -> None:
+    pred = compile_condition(parse('disease_from_cell_line:"MONDO:1"'), RELATED_FIELDS)
+    assert "related_term" in pred.sql
+    assert "annotation" not in pred.sql
+    assert pred.params == ["disease_from_cell_line", "MONDO:1"]
+
+
+@pytest.mark.parametrize(
+    ("dsl", "expected"),
+    [
+        ('disease_from_cell_line:"MONDO:1"', {"a", "b"}),
+        ('disease_from_cell_line:"MONDO:2"', {"a"}),
+        ('disease_from_cell_line:"MONDO:3"', {"b"}),
+        ('disease_from_cell_line:"MONDO:4"', set()),
+        ('disease_from_cell_line:"MONDO:9"', set()),
+        ('tissue_from_cell_line_origin:"MONDO:2"', {"c"}),
+        ('disease_from_cell_line:"MONDO:2" OR disease:"MONDO:4"', {"a", "d"}),
+    ],
+)
+def test_compile_related_term_matches_a_related_term_of_the_field_that_is_the_term_or_a_descendant_and_no_annotation(
+    dsl: str, expected: set[str]
+) -> None:
+    con = duckdb.connect()
+    con.execute("CREATE TABLE population (biosample VARCHAR)")
+    con.execute("INSERT INTO population VALUES ('a'), ('b'), ('c'), ('d')")
+    con.execute("CREATE TABLE related_term (biosample VARCHAR, field VARCHAR, term_id VARCHAR, source_term_id VARCHAR)")
+    con.execute(
+        "INSERT INTO related_term VALUES ('a', 'disease_from_cell_line', 'MONDO:2', 'CVCL:1'), "
+        "('b', 'disease_from_cell_line', 'MONDO:3', 'CVCL:2'), "
+        "('c', 'tissue_from_cell_line_origin', 'MONDO:2', 'CVCL:1')"
+    )
+    con.execute("CREATE TABLE term_closure (ancestor VARCHAR, descendant VARCHAR, depth INTEGER)")
+    con.execute(
+        "INSERT INTO term_closure VALUES ('MONDO:1', 'MONDO:1', 0), ('MONDO:2', 'MONDO:2', 0), "
+        "('MONDO:3', 'MONDO:3', 0), ('MONDO:4', 'MONDO:4', 0), ('MONDO:1', 'MONDO:2', 1), ('MONDO:1', 'MONDO:3', 1), "
+        "('MONDO:2', 'MONDO:4', 1), ('MONDO:1', 'MONDO:4', 2)"
+    )
+    # `d` has MONDO:4 only as an annotation term, which a clause on a related term field does not read.
+    con.execute("CREATE TABLE annotation_closure (biosample VARCHAR, field VARCHAR, ancestor VARCHAR)")
+    con.execute(
+        "INSERT INTO annotation_closure VALUES ('d', 'disease', 'MONDO:4'), ('d', 'disease', 'MONDO:2'), "
+        "('d', 'disease', 'MONDO:1')"
+    )
+
+    def matched(ast: Node) -> set[str]:
+        pred = compile_condition(ast, RELATED_FIELDS)
+        rows = con.execute(f"SELECT pn.biosample FROM population pn WHERE {pred.sql}", pred.params).fetchall()
+        return {str(row[0]) for row in rows}
+
+    ast = parse(dsl)
+    assert matched(ast) == expected
+    assert matched(not_(ast)) == {"a", "b", "c", "d"} - expected

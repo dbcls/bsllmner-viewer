@@ -85,7 +85,8 @@ SLUG_INFO: dict[str, SlugInfo] = {
         'See "Grammar" in /llms-full.txt.',
     ),
     "unknown-field": SlugInfo(
-        "A condition, a clause, or a parameter (`field`, `row`, `col`) names a field that the dataset does not have.",
+        "A condition, a clause, or a parameter (`field`, `row`, `col`, `related`) names a field that the dataset "
+        "does not have.",
         "Use a field that `dslFields` of `GET /api/dataset` lists.",
     ),
     "invalid-date-format": SlugInfo(
@@ -102,8 +103,9 @@ SLUG_INFO: dict[str, SlugInfo] = {
     ),
     "invalid-value": SlugInfo(
         "A value is not allowed for the field: a status that is not a status group, an assay that the dataset does "
-        "not have, a term value that is neither a term ID nor `no_term`, an organism that is not a number, a keyword "
-        "without a letter or a digit, or keywords over their limits.",
+        "not have, a term value that is neither a term ID nor `no_term`, a value of a related term field that is "
+        "not a term ID, an organism that is not a number, a keyword without a letter or a digit, or keywords over "
+        "their limits.",
         "Use the values that `detail` lists. Find a term ID with `GET /api/terms`. "
         'See "Fields" and "Keywords" in /llms-full.txt.',
     ),
@@ -120,8 +122,9 @@ SLUG_INFO: dict[str, SlugInfo] = {
         "Give each clause `value`, or both `from` and `to`.",
     ),
     "invalid-dimension": SlugInfo(
-        "A field exists but cannot be the dimension of the operation, or the two dimensions of a cross-tabulation "
-        "are the same field.",
+        "A field exists but cannot be the dimension of the operation, the two dimensions of a cross-tabulation "
+        "are the same field, or `related` names a field that is not a related term field of a dimension of the "
+        "operation.",
         "Choose from the fields that `detail` lists.",
     ),
     "invalid-element": SlugInfo(

@@ -8,14 +8,20 @@ from functools import reduce
 from hypothesis import strategies as st
 
 from bsllmner_viewer.dsl.ast import BoolOp, FieldClause, FreeText, Node, Range, clause
-from bsllmner_viewer.dsl.fields import NO_TERM, STATUS_GROUPS, FieldSet
+from bsllmner_viewer.dsl.fields import NO_TERM, STATUS_GROUPS, FieldSet, RelatedTermFieldSpec
 from bsllmner_viewer.dsl.keyword import word_matches
 from bsllmner_viewer.dsl.lex import RESERVED
 from bsllmner_viewer.dsl.transform import add_clause, replace_keywords
-from tests.synthetic import ANNOTATED, TARGET_ASSAYS
+from tests.synthetic import ANNOTATED, ONTOLOGIES, RELATED_TERM_FIELDS, TARGET_ASSAYS
 
 ANNOTATION_FIELDS = ("cell_line", "disease", "tissue", "drug")
-FIELDS = FieldSet(ANNOTATION_FIELDS)
+FIELDS = FieldSet(
+    ANNOTATION_FIELDS,
+    related_term_fields=[RelatedTermFieldSpec(name, source, target) for name, source, target in RELATED_TERM_FIELDS],
+)
+RELATED_FIELDS = tuple(name for name, _, _ in RELATED_TERM_FIELDS)
+# The target field of each related term field: a clause on a related term field counts as a clause on its target field.
+TARGETS = FIELDS.targets
 
 _word_chars = st.characters(
     whitelist_categories=("Lu", "Ll", "Nd"),
@@ -87,8 +93,12 @@ bare_clauses: st.SearchStrategy[FieldClause] = st.builds(
     lambda v: clause("bioproject", v), st.one_of(words, apostrophe_words)
 )
 
+# Clauses on a related term field, on a term ID of any number.
+related_term_clauses: st.SearchStrategy[FieldClause] = st.one_of(*[_term_clause(f) for f in RELATED_FIELDS])
+
 clauses: st.SearchStrategy[FieldClause] = st.one_of(
     *[_term_clause(f) for f in ANNOTATION_FIELDS],
+    related_term_clauses,
     st.sampled_from([_no_term_clause(f) for f in ANNOTATION_FIELDS]),
     *[_status_clause(f) for f in ANNOTATION_FIELDS],
     _date_clause(),
@@ -130,8 +140,13 @@ asts: st.SearchStrategy[Node] = st.recursive(
     st.one_of(clauses, text_clauses, bare_clauses, keywords), _bool, max_leaves=8
 )
 
+
 # Conditions built by element selection alone: clause groups joined by AND, same-field clauses joined by OR.
-flat_asts: st.SearchStrategy[Node | None] = st.lists(clauses, max_size=6).map(lambda cs: reduce(add_clause, cs, None))
+def _selected(clauses_: list[FieldClause]) -> Node | None:
+    return reduce(lambda ast, c: add_clause(ast, c, TARGETS), clauses_, None)
+
+
+flat_asts: st.SearchStrategy[Node | None] = st.lists(clauses, max_size=6).map(_selected)
 
 
 UNITS = ("biosample", "sra-experiment", "bioproject")
@@ -141,9 +156,24 @@ def _phrase_clause(field: str, value: str) -> FieldClause:
     return FieldClause(field=field, value_kind="phrase", value=value)
 
 
+# The terms of each ontology of the synthetic dataset that have a parent, by the prefix of their IDs.
+_BELOW_A_ROOT = {
+    terms[0][0].split(":")[0]: [term_id for term_id, _, _, parents in terms if parents] for terms in ONTOLOGIES.values()
+}
+_TARGET_PREFIX = {"disease": "MONDO", "tissue": "UBERON"}
+# Clauses on the related term fields of the synthetic dataset, on the terms of their target fields.
+related_clauses = st.sampled_from(
+    [
+        _phrase_clause(name, term_id)
+        for name, _, target in RELATED_TERM_FIELDS
+        for term_id in _BELOW_A_ROOT[_TARGET_PREFIX[target]]
+    ]
+)
+
 # Clauses on the values that the synthetic dataset has, so that conditions select some of its BioSamples.
 dataset_clauses = st.one_of(
     *[st.sampled_from([_phrase_clause(f, t) for t, _ in terms]) for f, terms in ANNOTATED.items()],
+    related_clauses,
     st.sampled_from([_no_term_clause(f) for f in ANNOTATED]),
     st.sampled_from([_phrase_clause("library_strategy", a) for a in TARGET_ASSAYS]),
     st.sampled_from([_phrase_clause("organism_id", "9606"), _phrase_clause("organism_id", "10090")]),
@@ -157,7 +187,7 @@ dataset_keywords = st.lists(
     max_size=2,
 )
 conditions: st.SearchStrategy[Node | None] = st.builds(
-    lambda cs, ks: replace_keywords(reduce(add_clause, cs, None), ks),
+    lambda cs, ks: replace_keywords(_selected(cs), ks),
     st.lists(dataset_clauses, max_size=3),
     dataset_keywords,
 )

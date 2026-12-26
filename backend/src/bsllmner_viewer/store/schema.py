@@ -2,8 +2,9 @@
 
 Raw tables persist what build read (runs, entries, reference data). Derived tables are recomputed from
 the raw tables by every build operation. The api queries the derived tables, and reads only the raw tables
-`store_meta`, `run`, `field`, and `ref_ontology`. `omitted_attribute` is the one derived table that the api
-does not read: it records the attribute names that derivation omitted, so that a store can be checked against them.
+`store_meta`, `run`, `field`, `ref_ontology`, and `ref_related_term_field`. `omitted_attribute` is the one derived
+table that the api does not read: it records the attribute names that derivation omitted, so that a store can be
+checked against them.
 """
 
 from __future__ import annotations

@@ -68,6 +68,12 @@ def _clause(clause: FieldClause, fields: FieldSet, alias: str) -> Predicate:
             f"{alias}.biosample IN (SELECT biosample FROM annotation_closure WHERE field = ? AND ancestor = ?)",
             [field_def.annotation_field, value],
         )
+    if field_def.kind == "related_term":
+        return Predicate(
+            f"{alias}.biosample IN (SELECT rt.biosample FROM related_term rt "
+            "JOIN term_closure tc ON tc.descendant = rt.term_id WHERE rt.field = ? AND tc.ancestor = ?)",
+            [field_def.name, value],
+        )
     if field_def.kind == "status":
         assert isinstance(value, str)
         return _has_status(field_def, value, alias)

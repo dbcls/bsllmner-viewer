@@ -121,6 +121,19 @@ class DslFieldDescription(ApiModel):
         description="Kind of the field. A field of kind `term`, `assay`, `organism`, or `date` can be a dimension"
     )
     operators: list[Operator] = Field(description="`eq` for `field:value`, `between` for `field:[a TO b]`")
+    source_field: str | None = Field(
+        description=(
+            "For a field of kind `related_term`, the annotation field whose terms give the related terms; null for "
+            "the other kinds"
+        )
+    )
+    target_field: str | None = Field(
+        description=(
+            "For a field of kind `related_term`, the annotation field that the related terms belong to. A clause on "
+            "the field counts as a clause on this field in self-exclusion and in element selection; null for the "
+            "other kinds"
+        )
+    )
 
 
 class Totals(ApiModel):
@@ -164,8 +177,8 @@ class DatasetOrganism(Organism):
 
 _SELECTED_DESCRIPTION = (
     "The clauses that `POST /api/dsl/select` treats as already present in `toggle` mode: the top-level clauses and "
-    "the clauses of a top-level OR on one field, outside any NOT. When every clause of an element is in this list, "
-    "selecting the element removes the clauses"
+    "the clauses of a top-level OR on one field, outside any NOT. A clause on a related term field counts as a clause "
+    "on its target field. When every clause of an element is in this list, selecting the element removes the clauses"
 )
 _STATUS_DESCRIPTION = (
     'Annotation status. The UI shows `mapped_exact` as "Unique match", `mapped_selected` as "LLM selected" (LLM: '
@@ -195,7 +208,7 @@ class SelectRequest(ApiModel):
         default="toggle",
         description=(
             "`toggle` adds each clause, or removes the clauses when all of them are present. "
-            "`narrow` adds each clause as a new AND conjunct."
+            "`narrow` adds the clauses as new AND conjuncts, and first joins the clauses of one dimension with OR."
         ),
     )
 
@@ -220,14 +233,26 @@ class ConditionResponse(ApiModel):
     keyword: str = Field(description=_KEYWORD_DESCRIPTION)
 
 
+_ELEMENT_CLAUSES_DESCRIPTION = (
+    "The clauses that select what the element counts. A term element can have clauses on related term fields after "
+    "the clause on the dimension, and then counts the units that satisfy at least one of its clauses. "
+    'See "Related terms in aggregations" in /llms-full.txt'
+)
+_RELATED_COUNT_DESCRIPTION = (
+    "Count of the units that satisfy a clause of the element on a related term field and do not satisfy its clause on "
+    "the dimension; 0 when the element has no clause on a related term field"
+)
+
+
 class Element(ApiModel):
     value: str = Field(description="The element: a term ID, a target assay, an NCBI Taxonomy ID, or a year")
     label: str = Field(description="Name to show for the element")
-    clauses: list[Clause] = Field(description="The clauses that select what the element counts")
+    clauses: list[Clause] = Field(description=_ELEMENT_CLAUSES_DESCRIPTION)
     count: int = Field(description="Count of the units that have the element, in the unit of the request")
 
 
 class TermElement(Element):
+    related_count: int = Field(description=_RELATED_COUNT_DESCRIPTION)
     count_exact: int = Field(
         description="Count of the units that have the term or a descendant with a `mapped_exact` annotation"
     )
@@ -235,7 +260,10 @@ class TermElement(Element):
         description="Count of the units that have the term or a descendant with a `mapped_selected` annotation"
     )
     has_children: bool = Field(
-        description="Whether a direct child term has a count above 0 in the population of the list, in the unit"
+        description=(
+            "Whether the annotations of a direct child term have a count above 0 in the population of the list, in "
+            "the unit"
+        )
     )
     parents: list[str] = Field(
         description="The elements of the same list that are direct parents of the term, in the order of the list"
@@ -306,7 +334,7 @@ class TrendPoint(ApiModel):
 class TrendSeries(ApiModel):
     value: str = Field(description="The element of the series dimension")
     label: str = Field(description="Name to show for the element")
-    clauses: list[Clause]
+    clauses: list[Clause] = Field(description=_ELEMENT_CLAUSES_DESCRIPTION)
     points: list[TrendPoint]
 
 
@@ -363,6 +391,18 @@ class AnnotationValue(ApiModel):
     label: str | None = Field(description="Label of the mapped term; null when the value has no term")
 
 
+class RelatedTerm(ApiModel):
+    """A term that a BioSample gets in the target field of a related term field from an annotation of another field."""
+
+    field: str = Field(description="Related term field, such as `disease_from_cell_line`")
+    term_id: str = Field(description="ID of the related term, a term of the target field of the related term field")
+    label: str | None = Field(description="Label of the related term")
+    source_term_id: str = Field(
+        description="ID of the annotation term of the BioSample, in the source field, that gives the related term"
+    )
+    source_label: str | None = Field(description="Label of that annotation term")
+
+
 class EntryItem(ApiModel):
     identifier: str = Field(description="BioSample accession")
     type: EntryType
@@ -374,6 +414,12 @@ class EntryItem(ApiModel):
     date_published: str | None = Field(description="Publication date, `YYYY-MM-DD`")
     chip_atlas: list[str] = Field(description="Genome assemblies under which ChIP-Atlas processed the SRA Experiments")
     annotations: dict[str, list[AnnotationValue]] = Field(description="Annotations per annotation field name")
+    related_terms: list[RelatedTerm] = Field(
+        description=(
+            "The related terms of the BioSample that satisfy a clause of `q` on a related term field, in the order of "
+            "the related term fields of the dataset; empty when `q` has no such clause"
+        )
+    )
 
 
 class EntriesResponse(ApiModel):
@@ -414,6 +460,10 @@ class EntryAnnotation(ApiModel):
     evidence: list[Evidence]
 
 
+class EntryRelatedTerm(RelatedTerm):
+    clauses: list[Clause] = Field(description="The clause on the related term field and the related term")
+
+
 class EntryExperiment(ApiModel):
     accession: str = Field(description="SRA Experiment accession")
     library_strategy: str | None
@@ -451,6 +501,12 @@ class EntryResponse(ApiModel):
         )
     )
     annotations: list[EntryAnnotation]
+    related_terms: list[EntryRelatedTerm] = Field(
+        description=(
+            "Every related term of the BioSample, in the order of the related term fields of the dataset. "
+            'See "Related terms" in /llms-full.txt'
+        )
+    )
     experiments: list[EntryExperiment]
     bioprojects: list[EntryBioProject]
 
@@ -465,7 +521,16 @@ class TermHit(ApiModel):
         description="Descendant terms annotated in the field in the whole dataset, whatever `q` is"
     )
     count: int = Field(
-        description="Count of the units in the population of the field that have the term or a descendant"
+        description=(
+            "Count of the units in the population of the field that have the term or a descendant, or that satisfy a "
+            "clause of the hit on a related term field"
+        )
+    )
+    related_count: int = Field(
+        description=(
+            "Count of the units that satisfy a clause of the hit on a related term field and do not satisfy its "
+            "clause on the field; 0 when the hit has no clause on a related term field"
+        )
     )
     matched_synonym: str | None = Field(
         description=(
@@ -473,7 +538,13 @@ class TermHit(ApiModel):
             "when neither the label nor the ID contains it"
         )
     )
-    clauses: list[Clause]
+    clauses: list[Clause] = Field(
+        description=(
+            "The clauses that select what the hit counts: the clause on the field, and then the clauses on related "
+            'term fields that the hit has as an element has them. See "Related terms in aggregations" in '
+            "/llms-full.txt"
+        )
+    )
 
 
 class TermsResponse(ApiModel):

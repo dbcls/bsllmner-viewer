@@ -3,7 +3,21 @@ from __future__ import annotations
 from bsllmner_viewer.dsl.ast import FreeText, clause, normalize, structurally_equal
 from bsllmner_viewer.dsl.parser import parse
 from bsllmner_viewer.dsl.serializer import serialize
-from bsllmner_viewer.dsl.transform import exclude_dimensions, named_values, narrow, replace_keywords, select_element
+from bsllmner_viewer.dsl.transform import (
+    exclude_dimensions,
+    named_values,
+    narrow,
+    replace_keywords,
+    select_element,
+    selected_clauses,
+)
+
+# The target field of each related term field: a clause on a related term field counts as a clause on its target field.
+TARGETS = {
+    "disease_from_cell_line": "disease",
+    "tissue_from_cell_line_origin": "tissue",
+    "tissue_from_disease": "tissue",
+}
 
 
 def _serialized(ast: object) -> str | None:
@@ -195,3 +209,121 @@ def test_select_element_removes_a_clause_from_the_second_or_group_of_a_field() -
         _serialized(select_element(ast, [clause("disease", "D")]))
         == "(disease:A OR disease:B) AND tissue:T AND disease:C"
     )
+
+
+def test_narrow_joins_two_clauses_of_one_field_with_or() -> None:
+    out = narrow(parse("title:x"), [clause("disease", "A"), clause("disease", "B"), clause("disease", "A")])
+    assert _serialized(out) == "title:x AND (disease:A OR disease:B)"
+
+
+def test_exclude_dimensions_removes_a_related_term_clause_with_the_clauses_on_its_target_field() -> None:
+    ast = parse("(disease:A OR disease_from_cell_line:A) AND disease_from_cell_line:B AND library_strategy:ATAC-seq")
+    assert _serialized(exclude_dimensions(ast, ["disease"], TARGETS)) == "library_strategy:ATAC-seq"
+    assert _serialized(exclude_dimensions(ast, ["cell_line"], TARGETS)) == serialize(ast)
+    assert _serialized(exclude_dimensions(ast, ["tissue"], TARGETS)) == serialize(ast)
+
+
+def test_exclude_dimensions_keeps_a_conjunct_with_related_term_clauses_of_two_target_fields() -> None:
+    ast = parse("(disease_from_cell_line:A OR tissue_from_cell_line_origin:T) AND NOT tissue_from_disease:T")
+    assert _serialized(exclude_dimensions(ast, ["disease"], TARGETS)) == serialize(ast)
+    assert _serialized(exclude_dimensions(ast, ["tissue"], TARGETS)) == (
+        "disease_from_cell_line:A OR tissue_from_cell_line_origin:T"
+    )
+    assert exclude_dimensions(ast, ["disease", "tissue"], TARGETS) is None
+
+
+def test_exclude_dimensions_without_the_target_fields_treats_a_related_term_field_as_its_own_field() -> None:
+    ast = parse("(disease:A OR disease_from_cell_line:A) AND library_strategy:ATAC-seq")
+    assert _serialized(exclude_dimensions(ast, ["disease"])) == serialize(ast)
+
+
+def test_select_element_joins_a_related_term_clause_with_or_to_the_clauses_on_its_target_field() -> None:
+    ast = select_element(None, [clause("disease", "A")], TARGETS)
+    ast = select_element(ast, [clause("library_strategy", "ATAC-seq")], TARGETS)
+    ast = select_element(ast, [clause("disease", "B")], TARGETS)
+    ast = select_element(ast, [clause("disease_from_cell_line", "A")], TARGETS)
+    assert _serialized(ast) == "(disease:A OR disease:B OR disease_from_cell_line:A) AND library_strategy:ATAC-seq"
+    ast = select_element(ast, [clause("disease_from_cell_line", "A")], TARGETS)
+    assert _serialized(ast) == "(disease:A OR disease:B) AND library_strategy:ATAC-seq"
+
+
+def test_select_element_joins_a_clause_on_the_target_field_to_a_related_term_clause() -> None:
+    ast = parse("disease_from_cell_line:A AND tissue_from_disease:T")
+    assert _serialized(select_element(ast, [clause("disease", "B")], TARGETS)) == (
+        "(disease_from_cell_line:A OR disease:B) AND tissue_from_disease:T"
+    )
+    assert _serialized(select_element(ast, [clause("tissue_from_cell_line_origin", "T")], TARGETS)) == (
+        "disease_from_cell_line:A AND (tissue_from_disease:T OR tissue_from_cell_line_origin:T)"
+    )
+
+
+def test_select_element_does_not_join_a_related_term_clause_to_the_clauses_on_its_source_field() -> None:
+    ast = select_element(parse("cell_line:C"), [clause("disease_from_cell_line", "A")], TARGETS)
+    assert _serialized(ast) == "cell_line:C AND disease_from_cell_line:A"
+
+
+def test_select_element_of_a_term_with_its_related_term_clauses_adds_the_missing_and_removes_all_when_present() -> None:
+    element = [clause("disease", "A"), clause("disease_from_cell_line", "A")]
+    ast = parse("(disease:A OR disease:B) AND library_strategy:ATAC-seq")
+    both = select_element(ast, element, TARGETS)
+    assert _serialized(both) == "(disease:A OR disease:B OR disease_from_cell_line:A) AND library_strategy:ATAC-seq"
+    assert _serialized(select_element(both, element, TARGETS)) == "disease:B AND library_strategy:ATAC-seq"
+    assert select_element(parse("disease:A OR disease_from_cell_line:A"), element, TARGETS) is None
+
+
+def test_select_element_removes_only_the_related_term_clause_of_the_same_field_and_term() -> None:
+    ast = parse("disease:A OR disease_from_cell_line:A OR disease_from_cell_line:B")
+    assert _serialized(select_element(ast, [clause("disease_from_cell_line", "B")], TARGETS)) == (
+        "disease:A OR disease_from_cell_line:A"
+    )
+    assert _serialized(select_element(ast, [clause("disease", "A")], TARGETS)) == (
+        "disease_from_cell_line:A OR disease_from_cell_line:B"
+    )
+
+
+def test_selected_clauses_include_the_related_term_clauses_of_a_group_only_with_the_target_fields() -> None:
+    ast = parse("(disease:A OR disease_from_cell_line:A) AND NOT disease_from_cell_line:B AND tissue_from_disease:T")
+    assert [(c.field, c.value) for c in selected_clauses(ast, TARGETS)] == [
+        ("disease", "A"),
+        ("disease_from_cell_line", "A"),
+        ("tissue_from_disease", "T"),
+    ]
+    assert [(c.field, c.value) for c in selected_clauses(ast)] == [("tissue_from_disease", "T")]
+
+
+def test_selected_clauses_leave_out_a_group_with_related_term_clauses_of_two_target_fields() -> None:
+    ast = parse("disease_from_cell_line:A OR tissue_from_disease:T")
+    assert selected_clauses(ast, TARGETS) == []
+
+
+def test_narrow_joins_the_clauses_of_one_dimension_with_or_and_adds_the_dimensions_with_and() -> None:
+    cell = [clause("disease", "A"), clause("disease_from_cell_line", "A"), clause("library_strategy", "RNA-Seq")]
+    assert _serialized(narrow(parse("library_strategy:ChIP-Seq"), cell, TARGETS)) == (
+        "library_strategy:ChIP-Seq AND (disease:A OR disease_from_cell_line:A) AND library_strategy:RNA-Seq"
+    )
+    assert _serialized(narrow(None, cell[:2], TARGETS)) == "disease:A OR disease_from_cell_line:A"
+
+
+def test_narrow_does_not_repeat_the_alternatives_of_a_dimension_that_are_already_a_conjunct_in_any_order() -> None:
+    cell = [clause("disease", "A"), clause("disease_from_cell_line", "A")]
+    ast = parse("(disease_from_cell_line:A OR disease:A) AND library_strategy:RNA-Seq")
+    assert _serialized(narrow(ast, cell, TARGETS)) == _serialized(ast)
+    wider = parse("disease:A OR disease_from_cell_line:A OR disease:B")
+    assert _serialized(narrow(wider, cell, TARGETS)) == (
+        "(disease:A OR disease_from_cell_line:A OR disease:B) AND (disease:A OR disease_from_cell_line:A)"
+    )
+    assert _serialized(narrow(parse("disease:A"), cell, TARGETS)) == (
+        "disease:A AND (disease:A OR disease_from_cell_line:A)"
+    )
+
+
+def test_named_values_of_a_dimension_include_the_values_of_its_related_term_clauses() -> None:
+    ast = parse(
+        '(disease:"MONDO:1" OR disease_from_cell_line:"MONDO:2") AND disease_from_cell_line:"MONDO:3" '
+        'AND tissue_from_disease:"UBERON:1" AND NOT disease_from_cell_line:"MONDO:4"'
+    )
+    assert named_values(ast, "disease", TARGETS) == ["MONDO:1", "MONDO:2", "MONDO:3"]
+    assert named_values(ast, "tissue", TARGETS) == ["UBERON:1"]
+    assert named_values(ast, "cell_line", TARGETS) == []
+    assert named_values(ast, "disease_from_cell_line", TARGETS) == []
+    assert named_values(ast, "disease") == []

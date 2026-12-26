@@ -22,6 +22,7 @@ from bsllmner_viewer.api.schemas import (
     EntryAnnotation,
     EntryBioProject,
     EntryExperiment,
+    EntryRelatedTerm,
     EntryResponse,
     EntryType,
     Evidence,
@@ -43,7 +44,8 @@ router = APIRouter(tags=["Entries"])
     summary="List the BioSamples that match a condition",
     description=(
         "Lists the BioSamples that match `q`, one page at a time. `pagination.total` is the count of `q` in the "
-        "BioSample unit. Each item lists the SRA Experiments of the BioSample that match `q`. An entry type that is "
+        "BioSample unit. Each item lists the SRA Experiments of the BioSample that match `q`, and the related terms "
+        "of the BioSample that satisfy a clause of `q` on a related term field. An entry type that is "
         "not `biosample` gets 404. The Samples view of the UI uses this operation. "
         'See "Entries" in /llms-full.txt.'
     ),
@@ -60,7 +62,8 @@ def list_entries(
     with store.cursor(heavy=True) as cur:
         total = rq.count_entries(cur, pop)
         keys = rq.page_keys(cur, pop, page, per_page) if (page - 1) * per_page < total else []
-        rows = rq.entry_rows(cur, pop, keys, tuple(f.name for f in store.fields))
+        named = rq.related_term_clauses(ast, store.field_set)
+        rows = rq.entry_rows(cur, pop, keys, tuple(f.name for f in store.fields), store.field_set, named)
     return EntriesResponse(
         dataset_version=version_ref(store),
         q=q_of(ast),
@@ -77,8 +80,9 @@ def list_entries(
     response_model=EntryResponse,
     summary="Get a BioSample with its annotations and evidence",
     description=(
-        "Returns one BioSample with its original metadata, annotations with evidence, SRA Experiments, and "
-        "BioProjects. The BioSample does not have to be in the population: `inPopulation` of each SRA Experiment "
+        "Returns one BioSample with its original metadata, annotations with evidence, related terms, SRA "
+        "Experiments, and BioProjects. The BioSample does not have to be in the population: `inPopulation` of each "
+        "SRA Experiment "
         "tells whether the SRA Experiment is in the population. "
         "`run` is the name of the bsllmner-mk2 run that analyzed the BioSample, not an SRA Run. "
         "An accession that is not that of a BioSample gets 404. Find the BioSample of another accession with the "
@@ -128,6 +132,7 @@ def get_entry(
             """,
             [accession],
         ).fetchall()
+        related = rq.related_terms(cur, [accession], store.field_set).get(accession, [])
         bioprojects = cur.execute(
             """
             SELECT bb.bioproject, any_value(b.title), count(DISTINCT pn.biosample)
@@ -211,6 +216,10 @@ def get_entry(
         run=str(row[6]),
         metadata=[items[index] for index in shown],
         annotations=annotations,
+        related_terms=[
+            EntryRelatedTerm(**term.model_dump(), clauses=[Clause(field=term.field, value=term.term_id)])
+            for term in related
+        ],
         experiments=[
             EntryExperiment(
                 accession=str(ex),

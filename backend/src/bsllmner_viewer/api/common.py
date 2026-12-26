@@ -39,8 +39,10 @@ def q_of(ast: Node | None) -> str | None:
     return None if ast is None else serialize(normalize(ast))
 
 
-def aggregation_population(ast: Node | None, dimensions: list[str], facet_self_exclude: bool) -> Node | None:
-    return exclude_dimensions(ast, dimensions) if facet_self_exclude else ast
+def aggregation_population(
+    ast: Node | None, dimensions: list[str], facet_self_exclude: bool, field_set: FieldSet
+) -> Node | None:
+    return exclude_dimensions(ast, dimensions, field_set.targets) if facet_self_exclude else ast
 
 
 def to_field_clause(item: Clause, field_set: FieldSet) -> FieldClause:
@@ -78,7 +80,7 @@ def condition_labels(store: Store, ast: Node | None) -> dict[str, str]:
         field = store.field_set.get(leaf.field)
         if field is None or not isinstance(leaf.value, str):
             continue
-        if field.kind == "term":
+        if field.kind in ("term", "related_term"):
             terms.append(leaf.value)
         elif field.kind == "organism" and leaf.value.isdigit():
             organisms.append(int(leaf.value))

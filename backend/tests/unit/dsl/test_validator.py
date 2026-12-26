@@ -4,7 +4,7 @@ import pytest
 
 from bsllmner_viewer.dsl.ast import BoolOp, FieldClause
 from bsllmner_viewer.dsl.errors import DslError, ErrorType
-from bsllmner_viewer.dsl.fields import FieldSet
+from bsllmner_viewer.dsl.fields import FieldSet, RelatedTermFieldSpec
 from bsllmner_viewer.dsl.parser import parse
 from bsllmner_viewer.dsl.validator import validate
 
@@ -190,13 +190,59 @@ def test_validate_accepts_512_nodes_and_rejects_513_with_the_default_limit() -> 
     assert "512" in info.value.detail
 
 
-_OTHER_FIELDS = FieldSet(("disease", "tissue"))
+RELATED_FIELDS = FieldSet(
+    ("disease", "tissue"), related_term_fields=[RelatedTermFieldSpec("tissue_from_disease", "disease", "tissue")]
+)
+
+
+@pytest.mark.parametrize(
+    "dsl",
+    [
+        'tissue_from_disease:"UBERON:0002107"',
+        'tissue_from_disease:"UBERON:9999999"',
+        'tissue:"UBERON:0002107" OR tissue_from_disease:"UBERON:0002107"',
+        'NOT tissue_from_disease:"UBERON:0002107" AND tissue:no_term',
+    ],
+)
+def test_validate_accepts_a_term_id_on_a_related_term_field(dsl: str) -> None:
+    validate(parse(dsl), RELATED_FIELDS)
+
+
+@pytest.mark.parametrize("value", ["no_term", '"no_term"', "liver", "UBERON", '"UBERON:"', '"UBERON 0002107"'])
+def test_validate_rejects_a_value_of_a_related_term_field_that_is_not_a_term_id_and_points_to_the_term_search(
+    value: str,
+) -> None:
+    with pytest.raises(DslError) as info:
+        validate(parse(f"tissue_from_disease:{value}"), RELATED_FIELDS)
+    assert info.value.type is ErrorType.invalid_value
+    assert "GET /api/terms" in info.value.detail
+    assert "'tissue'" in info.value.detail
+
+
+@pytest.mark.parametrize("value", ["2020-01-01", "UBERON*", "mapped"])
+def test_validate_rejects_a_date_a_wildcard_and_a_status_group_on_a_related_term_field(value: str) -> None:
+    with pytest.raises(DslError) as info:
+        validate(parse(f"tissue_from_disease:{value}"), RELATED_FIELDS)
+    assert info.value.type in (ErrorType.invalid_operator_for_field, ErrorType.invalid_value)
+    assert (info.value.type is ErrorType.invalid_value) == (value == "mapped")
+
+
+def test_validate_rejects_a_related_term_field_that_the_field_set_does_not_have() -> None:
+    with pytest.raises(DslError) as info:
+        validate(parse('tissue_from_disease:"UBERON:0002107"'), FIELDS)
+    assert info.value.type is ErrorType.unknown_field
+    with pytest.raises(DslError) as info:
+        validate(parse('tissue_from_disease_status:"mapped"'), RELATED_FIELDS)
+    assert info.value.type is ErrorType.unknown_field
+
+
+_OTHER_FIELDS = RELATED_FIELDS
 _NON_DATE_FIELDS = [name for name in _OTHER_FIELDS.names() if name != "date_published"]
 
 
 def test_validate_checks_one_field_of_every_kind_but_date() -> None:
     kinds = {_OTHER_FIELDS.get(name).kind for name in _NON_DATE_FIELDS}  # type: ignore[union-attr]
-    assert kinds == {"term", "status", "assay", "organism", "bioproject"}
+    assert kinds == {"term", "related_term", "status", "assay", "organism", "bioproject"}
 
 
 @pytest.mark.parametrize("field", _NON_DATE_FIELDS)

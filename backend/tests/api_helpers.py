@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 
 from bsllmner_viewer.dsl.ast import Node, normalize
 from bsllmner_viewer.dsl.serializer import serialize
+from tests.synthetic import RELATED_TERM_FIELDS
+
+# The target field of each related term field of the synthetic dataset.
+TARGETS = {name: target for name, _, target in RELATED_TERM_FIELDS}
 
 
 def condition_q(ast: Node | None) -> str | None:
@@ -52,17 +56,24 @@ def entry_items(client: TestClient, q: str | None = None) -> list[dict[str, Any]
     return [item for body in entry_pages(client, q) for item in body["items"]]
 
 
-def select_clause(q: str | None, clause: dict[str, str]) -> str:
-    """`q` narrowed by a clause object of an API response (a value or a range)."""
+def clause_text(clause: dict[str, str]) -> str:
+    """A clause object of an API response (a value or a range) as a condition."""
     field = clause["field"]
-    piece = f"{field}:[{clause['from']} TO {clause['to']}]" if "from" in clause else f'{field}:"{clause["value"]}"'
-    return piece if q is None else f"({q}) AND {piece}"
+    return f"{field}:[{clause['from']} TO {clause['to']}]" if "from" in clause else f'{field}:"{clause["value"]}"'
 
 
 def and_clauses(q: str | None, clauses: list[dict[str, str]]) -> str | None:
-    """`q` narrowed by every clause object, in order."""
+    """`q` combined by AND with the clauses of an element.
+
+    The clauses of one dimension are alternatives, so they are joined with OR first. A clause on a related term field
+    is a clause on the dimension of its target field.
+    """
+    groups: dict[str, list[str]] = {}
     for clause in clauses:
-        q = select_clause(q, clause)
+        groups.setdefault(TARGETS.get(clause["field"], clause["field"]), []).append(clause_text(clause))
+    for pieces in groups.values():
+        piece = pieces[0] if len(pieces) == 1 else "(" + " OR ".join(pieces) + ")"
+        q = piece if q is None else f"({q}) AND {piece}"
     return q
 
 
