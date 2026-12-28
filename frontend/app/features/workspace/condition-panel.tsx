@@ -201,10 +201,11 @@ type RelatedSwitchesProps = {
 
 /**
  * The related term fields of a term of the condition, under the term. Each is a switch that adds the clause on the
- * related term field with the term to the condition, or removes the clause.
+ * related term field with the term to the condition, or removes the clause. The caption is nearer to the switches
+ * than to the term over it, so that the caption reads as the name of the switches.
  */
 const RelatedSwitches = ({ fields, ...term }: RelatedSwitchesProps) => (
-  <div className="mb-1.5 ml-2 flex flex-col gap-1">
+  <div className="mt-1 mb-1.5 ml-2 flex flex-col gap-1">
     <Caption>Related</Caption>
     {fields.map((field) => (
       <RelatedSwitch key={field.name} field={field} {...term} />

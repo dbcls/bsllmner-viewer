@@ -267,6 +267,18 @@ describe("the terms with related term clauses in the condition bar", () => {
     expect(bar().queryByText("Expression")).toBeNull()
   })
 
+  it("draws the mark in the chip of its term, beside the label and not in the label, whose overflow would clip the border of the mark", async () => {
+    parsed(and(or(LIVER, KIDNEY, LIVER_ORIGIN), leaf(CANCER)), [LIVER, KIDNEY, LIVER_ORIGIN, CANCER])
+    await open()
+    const mark = await bar().findByText("Related: cell lines (origin)")
+    const remove = bar().getByRole("button", { name: "Remove liver" })
+    // The chip of the term holds the label, the mark, and the remove button, in this order.
+    expect(mark.parentElement).toBe(remove.parentElement)
+    expect(mark.previousElementSibling).toHaveTextContent(/^liver UBERON:1$/)
+    expect(mark.nextElementSibling).toBe(remove)
+    expect(mark.closest(".truncate")).toBeNull()
+  })
+
   it("removes the related term clauses of a term together with the chip of the term", async () => {
     parsed(or(LIVER, KIDNEY, LIVER_ORIGIN, KIDNEY_ORIGIN), [LIVER, KIDNEY, LIVER_ORIGIN, KIDNEY_ORIGIN])
     await open()

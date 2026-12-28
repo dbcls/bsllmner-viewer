@@ -10,14 +10,17 @@ type ChipProps = {
   name?: string
   kind?: "tint" | "soft"
   size?: "sm" | "md"
+  /** A mark after the label, such as a bordered note about the value. The mark is not cut when the label ends with an ellipsis. */
+  mark?: ReactNode
 }
 
 /**
  * A removable value, used for conditions and axis terms. The height is a whole number of pixels, and the label is trimmed
  * to the height of its capitals (`text-trim-cap`), so the capitals sit in the middle of the chip. The label keeps room
- * above and below for the descenders, which its overflow would otherwise clip.
+ * above and below for the descenders, which its overflow would otherwise clip. The overflow of the label also clips
+ * anything in the label that is taller than that room, such as a border, so a mark is drawn after the label and not in it.
  */
-export const Chip = ({ children, onRemove, name, kind = "tint", size = "md" }: ChipProps) => (
+export const Chip = ({ children, onRemove, name, kind = "tint", size = "md", mark }: ChipProps) => (
   <span
     className={cn(
       "inline-flex max-w-full items-center rounded-tag whitespace-nowrap text-ink",
@@ -27,6 +30,7 @@ export const Chip = ({ children, onRemove, name, kind = "tint", size = "md" }: C
     )}
   >
     <span className="truncate py-1 text-trim-cap">{children}</span>
+    {mark}
     {onRemove && (
       <button
         type="button"

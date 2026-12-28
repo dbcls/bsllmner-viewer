@@ -84,10 +84,10 @@ type TreeProps = {
 
 /**
  * The mark on the chip of a term that the condition also matches through related term fields. The condition panel has
- * the switches that turn these fields on and off.
+ * the switches that turn these fields on and off. The mark keeps its width when the label of the chip is cut.
  */
 const RelatedMark = ({ fields }: { fields: RelatedField[] }) => (
-  <span className="ml-1.5 inline-flex items-center gap-1 rounded-badge border border-brand-light px-1 text-fs-micro font-normal text-ink-mid">
+  <span className="ml-1.5 inline-flex shrink-0 items-center gap-1 rounded-badge border border-brand-light px-1 text-fs-micro font-normal text-ink-mid">
     <StatusMark mark="linked" />
     {relatedMarkText(fields)}
   </span>
@@ -119,7 +119,11 @@ const Tree = ({ groups, condition, termFields, related }: TreeProps) => {
                 return (
                   <Fragment key={`${clause.field}:${clause.value ?? clause.from}`}>
                     {clauseIndex > 0 && <span className="px-0.5 text-fs-badge leading-none font-bold tracking-widest text-brand">OR</span>}
-                    <Chip name={clauseLabel(clause, condition.labels)} onRemove={() => void condition.remove([clause, ...on])}>
+                    <Chip
+                      name={clauseLabel(clause, condition.labels)}
+                      onRemove={() => void condition.remove([clause, ...on])}
+                      mark={onFields.length > 0 && <RelatedMark fields={onFields} />}
+                    >
                       {clauseLabel(clause, condition.labels)}
                       {termFields.has(clause.field) && clause.value && clause.value !== NO_TERM && (
                         <>
@@ -127,7 +131,6 @@ const Tree = ({ groups, condition, termFields, related }: TreeProps) => {
                           <TermIdHover termId={clause.value} label={clauseLabel(clause, condition.labels)} onTint />
                         </>
                       )}
-                      {onFields.length > 0 && <RelatedMark fields={onFields} />}
                     </Chip>
                   </Fragment>
                 )
