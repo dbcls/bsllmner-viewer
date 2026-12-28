@@ -403,6 +403,17 @@ class RelatedTerm(ApiModel):
     source_label: str | None = Field(description="Label of that annotation term")
 
 
+class EntryItemRelatedTerm(RelatedTerm):
+    """A related term of a BioSample that satisfies a clause of `q`, with the clauses that it satisfies."""
+
+    satisfied_clauses: list[Clause] = Field(
+        description=(
+            "The clauses of `q` on the related term field that the related term satisfies, in the order of `q`. The "
+            "term of each clause is the related term or an ancestor of the related term"
+        )
+    )
+
+
 class EntryItem(ApiModel):
     identifier: str = Field(description="BioSample accession")
     type: EntryType
@@ -414,7 +425,7 @@ class EntryItem(ApiModel):
     date_published: str | None = Field(description="Publication date, `YYYY-MM-DD`")
     chip_atlas: list[str] = Field(description="Genome assemblies under which ChIP-Atlas processed the SRA Experiments")
     annotations: dict[str, list[AnnotationValue]] = Field(description="Annotations per annotation field name")
-    related_terms: list[RelatedTerm] = Field(
+    related_terms: list[EntryItemRelatedTerm] = Field(
         description=(
             "The related terms of the BioSample that satisfy a clause of `q` on a related term field, in the order of "
             "the related term fields of the dataset; empty when `q` has no such clause"

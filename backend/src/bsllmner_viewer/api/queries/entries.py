@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import duckdb
 
 from bsllmner_viewer.api.queries.core import Population
-from bsllmner_viewer.api.schemas import AnnotationValue, EntryItem, Organism, RelatedTerm
+from bsllmner_viewer.api.schemas import (
+    AnnotationValue,
+    Clause,
+    EntryItem,
+    EntryItemRelatedTerm,
+    Organism,
+    RelatedTerm,
+)
 from bsllmner_viewer.dsl.ast import Node, leaves
 from bsllmner_viewer.dsl.fields import FieldSet
 
@@ -54,41 +61,19 @@ def related_term_clauses(ast: Node | None, fields: FieldSet) -> dict[str, list[s
 
 
 def related_terms(
-    cur: duckdb.DuckDBPyConnection,
-    accessions: list[str],
-    fields: FieldSet,
-    named: Mapping[str, list[str]] | None = None,
+    cur: duckdb.DuckDBPyConnection, accessions: list[str], fields: FieldSet
 ) -> dict[str, list[RelatedTerm]]:
-    """The related terms of each BioSample, in the order of the related term fields, and then of the term IDs.
-
-    With `named`, a related term is listed only if a term that `named` gives for its related term field is the
-    related term or an ancestor of the related term. Without `named`, every related term is listed.
-    """
-    if not accessions or (named is not None and not named):
+    """Every related term of each BioSample, in the order of the related term fields, and then of the term IDs."""
+    if not accessions:
         return {}
-    placeholders = ", ".join("?" for _ in accessions)
-    condition = ""
-    params: list[Any] = list(accessions)
-    if named is not None:
-        alternatives: list[str] = []
-        for name, terms in named.items():
-            alternatives.append(
-                "(rt.field = ? AND rt.term_id IN "
-                f"(SELECT descendant FROM term_closure WHERE ancestor IN ({', '.join('?' for _ in terms)})))"
-            )
-            params += [name, *terms]
-        condition = f" AND ({' OR '.join(alternatives)})"
-    position = {f.name: index for index, f in enumerate(fields.related_term_fields())}
     rows = cur.execute(
         "SELECT rt.biosample, rt.field, rt.term_id, t.label, rt.source_term_id, s.label FROM related_term rt "
         "LEFT JOIN term t ON t.term_id = rt.term_id LEFT JOIN term s ON s.term_id = rt.source_term_id "
-        f"WHERE rt.biosample IN ({placeholders}){condition}",
-        params,
+        f"WHERE rt.biosample IN ({', '.join('?' for _ in accessions)})",
+        accessions,
     ).fetchall()
     found: dict[str, list[RelatedTerm]] = {}
-    for bs, name, term_id, label, source_term_id, source_label in sorted(
-        rows, key=lambda r: (r[0], position.get(str(r[1]), len(position)), r[2], r[4])
-    ):
+    for bs, name, term_id, label, source_term_id, source_label in sorted(rows, key=_related_term_order(fields)):
         found.setdefault(str(bs), []).append(
             RelatedTerm(
                 field=str(name),
@@ -99,6 +84,56 @@ def related_terms(
             )
         )
     return found
+
+
+def satisfying_related_terms(
+    cur: duckdb.DuckDBPyConnection, accessions: list[str], fields: FieldSet, named: Mapping[str, list[str]]
+) -> dict[str, list[EntryItemRelatedTerm]]:
+    """The related terms of each BioSample that satisfy a clause of a condition, each with the clauses it satisfies.
+
+    `named` gives the terms that the condition names on each related term field. A related term satisfies the clause
+    on its related term field and a term if the term is the related term or an ancestor of the related term. The
+    related terms are in the order of `related_terms`, and the clauses of a related term are in the order of `named`.
+    """
+    if not accessions or not named:
+        return {}
+    alternatives: list[str] = []
+    params: list[Any] = list(accessions)
+    for name, terms in named.items():
+        alternatives.append(f"(rt.field = ? AND tc.ancestor IN ({', '.join('?' for _ in terms)}))")
+        params += [name, *terms]
+    rows = cur.execute(
+        "SELECT rt.biosample, rt.field, rt.term_id, t.label, rt.source_term_id, s.label, tc.ancestor "
+        "FROM related_term rt JOIN term_closure tc ON tc.descendant = rt.term_id "
+        "LEFT JOIN term t ON t.term_id = rt.term_id LEFT JOIN term s ON s.term_id = rt.source_term_id "
+        f"WHERE rt.biosample IN ({', '.join('?' for _ in accessions)}) AND ({' OR '.join(alternatives)})",
+        params,
+    ).fetchall()
+    satisfied: dict[tuple[Any, ...], set[str]] = {}
+    for *term, ancestor in rows:
+        satisfied.setdefault(tuple(term), set()).add(str(ancestor))
+    found: dict[str, list[EntryItemRelatedTerm]] = {}
+    for row in sorted(satisfied, key=_related_term_order(fields)):
+        bs, name, term_id, label, source_term_id, source_label = row
+        found.setdefault(str(bs), []).append(
+            EntryItemRelatedTerm(
+                field=str(name),
+                term_id=str(term_id),
+                label=label,
+                source_term_id=str(source_term_id),
+                source_label=source_label,
+                satisfied_clauses=[
+                    Clause(field=str(name), value=given) for given in named[str(name)] if given in satisfied[row]
+                ],
+            )
+        )
+    return found
+
+
+def _related_term_order(fields: FieldSet) -> Callable[[Sequence[Any]], tuple[Any, ...]]:
+    """The sort key of a row of (BioSample, related term field, related term, label, annotation term, ...)."""
+    position = {f.name: index for index, f in enumerate(fields.related_term_fields())}
+    return lambda row: (row[0], position.get(str(row[1]), len(position)), row[2], row[4])
 
 
 def entry_rows(
@@ -112,7 +147,7 @@ def entry_rows(
     """The items of the BioSamples of `keys`, in the order of `keys`.
 
     `named` gives the terms that the condition names on each related term field. An item lists the related terms of
-    its BioSample that satisfy one of these clauses.
+    its BioSample that satisfy one of these clauses, each with the clauses that it satisfies.
     """
     if not keys:
         return []
@@ -155,7 +190,7 @@ def entry_rows(
         annotations.setdefault(str(bs), {}).setdefault(str(field), []).append(
             AnnotationValue(value=value, status=str(status), term_id=term_id, label=label)
         )
-    related = related_terms(cur, accessions, field_set, named)
+    related = satisfying_related_terms(cur, accessions, field_set, named)
     rows: list[EntryItem] = []
     for bs in keys:
         detail = details.get(bs)

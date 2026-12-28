@@ -48,22 +48,30 @@ def _having(related: set[RelatedTerm], field: str, term_id: str) -> set[str]:
 
 
 def _items_of(related: set[RelatedTerm], biosample: str, named: dict[str, list[str]] | None) -> list[dict[str, Any]]:
-    """The related terms of a BioSample as the api lists them: all, or those that satisfy a clause of `named`."""
-    rows = sorted(
-        (FIELD_ORDER.index(name), term, source)
-        for b, name, term, source in related
-        if b == biosample and (named is None or any(term in with_descendants(given) for given in named.get(name, [])))
-    )
-    return [
-        {
-            "field": FIELD_ORDER[position],
+    """The related terms of a BioSample as the api lists them.
+
+    Without `named`, the list has every related term, as the entry of a BioSample has. With `named`, which gives the
+    terms of the clauses of `q` on each related term field in the order of `q`, the list has the related terms that
+    satisfy one of these clauses, each with the clauses that it satisfies, as an item of the entry list has.
+    """
+    rows = sorted((FIELD_ORDER.index(name), term, source) for b, name, term, source in related if b == biosample)
+    items: list[dict[str, Any]] = []
+    for position, term, source in rows:
+        name = FIELD_ORDER[position]
+        item: dict[str, Any] = {
+            "field": name,
             "termId": term,
             "label": LABELS[term],
             "sourceTermId": source,
             "sourceLabel": LABELS[source],
         }
-        for position, term, source in rows
-    ]
+        if named is not None:
+            satisfied = [given for given in named.get(name, []) if term in with_descendants(given)]
+            if not satisfied:
+                continue
+            item["satisfiedClauses"] = [{"field": name, "value": given} for given in satisfied]
+        items.append(item)
+    return items
 
 
 class TestDataset:
@@ -307,6 +315,18 @@ ENTRY_CONDITIONS: list[tuple[str, dict[str, list[str]]]] = [
         {"tissue_from_disease": [LUNG]},
     ),
     (f'NOT disease_from_cell_line:"{CANCER}"', {"disease_from_cell_line": [CANCER]}),
+    # A related term that satisfies two clauses, and the same clause twice.
+    (
+        f'disease_from_cell_line:"{BREAST_CANCER}" OR disease_from_cell_line:"{DISEASE}" '
+        f'OR (library_strategy:RNA-Seq AND disease_from_cell_line:"{BREAST_CANCER}") '
+        f'OR disease_from_cell_line:"{CANCER}"',
+        {"disease_from_cell_line": [BREAST_CANCER, DISEASE, CANCER]},
+    ),
+    # The same term on two related term fields: a related term satisfies only the clause on its own field.
+    (
+        f'tissue_from_cell_line_origin:"{LIVER}" OR tissue_from_disease:"{LIVER}"',
+        {"tissue_from_cell_line_origin": [LIVER], "tissue_from_disease": [LIVER]},
+    ),
     ("library_strategy:RNA-Seq", {}),
 ]
 
@@ -331,6 +351,54 @@ class TestEntries:
             assert item["relatedTerms"][0]["termId"] in with_descendants(BREAST_CANCER)
         assert all(not item["relatedTerms"] for item in entry_items(client, f'disease:"{BREAST_CANCER}"'))
 
+    def test_a_related_term_of_an_entry_item_has_the_clauses_of_q_that_it_satisfies_in_the_order_of_q(
+        self, client: TestClient, synthetic: Synthetic
+    ) -> None:
+        q = (
+            f'disease_from_cell_line:"{CANCER}" OR disease_from_cell_line:"{LUNG_ADENOCARCINOMA}" '
+            f'OR disease_from_cell_line:"{BREAST_CARCINOMA}" OR disease_from_cell_line:"{DIABETES}"'
+        )
+        # The disease of each cell line in the related term data, and the terms of `q` that are that disease or one
+        # of its ancestors. No cell line has lung adenocarcinoma.
+        expected = {
+            MCF7: (BREAST_CARCINOMA, [CANCER, BREAST_CARCINOMA]),
+            HEPG2: (CANCER, [CANCER]),
+            K562: (DIABETES, [DIABETES]),
+        }
+        seen: set[str] = set()
+        for item in entry_items(client, q):
+            assert item["relatedTerms"], item["identifier"]
+            for term in item["relatedTerms"]:
+                disease, satisfied = expected[term["sourceTermId"]]
+                assert term["termId"] == disease
+                assert term["satisfiedClauses"] == [
+                    {"field": "disease_from_cell_line", "value": given} for given in satisfied
+                ]
+                seen.add(term["sourceTermId"])
+        assert seen == set(expected)
+
+    def test_every_satisfied_clause_of_a_related_term_alone_matches_the_biosample_of_the_item(
+        self, client: TestClient
+    ) -> None:
+        q = (
+            f'disease:"{DIABETES}" OR disease_from_cell_line:"{CANCER}" OR tissue_from_disease:"{LIVER}" '
+            f'OR tissue_from_disease:"{ANATOMICAL_STRUCTURE}" OR tissue_from_cell_line_origin:"{BLOOD}"'
+        )
+        matches: dict[str, set[str]] = {}
+        checked = 0
+        for item in entry_items(client, q):
+            for term in item["relatedTerms"]:
+                assert term["satisfiedClauses"], item["identifier"]
+                for clause in term["satisfiedClauses"]:
+                    assert clause["field"] == term["field"]
+                    alone = f'{clause["field"]}:"{clause["value"]}"'
+                    if alone not in matches:
+                        matches[alone] = set(accessions(client, "biosample", alone))
+                    assert item["identifier"] in matches[alone], (item["identifier"], alone)
+                    checked += 1
+        assert len(matches) == 4
+        assert checked > len(matches)
+
     def test_an_entry_item_without_a_condition_has_no_related_terms(self, client: TestClient) -> None:
         assert all(item["relatedTerms"] == [] for item in entry_items(client, None))
 
@@ -343,6 +411,7 @@ class TestEntries:
             body = client.get(f"/api/entries/biosample/{accession}").json()
             expected = _items_of(related, accession, None)
             assert [{k: v for k, v in term.items() if k != "clauses"} for term in body["relatedTerms"]] == expected
+            assert all("satisfiedClauses" not in term for term in body["relatedTerms"])
             for term in body["relatedTerms"]:
                 assert term["clauses"] == [{"field": term["field"], "value": term["termId"]}]
                 q = client.post("/api/dsl/select", json={"q": None, "clauses": term["clauses"]}).json()["dsl"]

@@ -3122,7 +3122,7 @@
           },
           "relatedTerms": {
             "items": {
-              "$ref": "#/components/schemas/RelatedTerm"
+              "$ref": "#/components/schemas/EntryItemRelatedTerm"
             },
             "type": "array",
             "title": "Relatedterms",
@@ -3145,6 +3145,69 @@
           "relatedTerms"
         ],
         "title": "EntryItem"
+      },
+      "EntryItemRelatedTerm": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Related term field, such as `disease_from_cell_line`"
+          },
+          "termId": {
+            "type": "string",
+            "title": "Termid",
+            "description": "ID of the related term, a term of the target field of the related term field"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Label of the related term"
+          },
+          "sourceTermId": {
+            "type": "string",
+            "title": "Sourcetermid",
+            "description": "ID of the annotation term of the BioSample, in the source field, that gives the related term"
+          },
+          "sourceLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcelabel",
+            "description": "Label of that annotation term"
+          },
+          "satisfiedClauses": {
+            "items": {
+              "$ref": "#/components/schemas/Clause-Output"
+            },
+            "type": "array",
+            "title": "Satisfiedclauses",
+            "description": "The clauses of `q` on the related term field that the related term satisfies, in the order of `q`. The term of each clause is the related term or an ancestor of the related term"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "termId",
+          "label",
+          "sourceTermId",
+          "sourceLabel",
+          "satisfiedClauses"
+        ],
+        "title": "EntryItemRelatedTerm",
+        "description": "A related term of a BioSample that satisfies a clause of `q`, with the clauses that it satisfies."
       },
       "EntryRelatedTerm": {
         "properties": {
@@ -3814,60 +3877,6 @@
           "items"
         ],
         "title": "ProjectsResponse"
-      },
-      "RelatedTerm": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "title": "Field",
-            "description": "Related term field, such as `disease_from_cell_line`"
-          },
-          "termId": {
-            "type": "string",
-            "title": "Termid",
-            "description": "ID of the related term, a term of the target field of the related term field"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label",
-            "description": "Label of the related term"
-          },
-          "sourceTermId": {
-            "type": "string",
-            "title": "Sourcetermid",
-            "description": "ID of the annotation term of the BioSample, in the source field, that gives the related term"
-          },
-          "sourceLabel": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sourcelabel",
-            "description": "Label of that annotation term"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "field",
-          "termId",
-          "label",
-          "sourceTermId",
-          "sourceLabel"
-        ],
-        "title": "RelatedTerm",
-        "description": "A term that a BioSample gets in the target field of a related term field from an annotation of another field."
       },
       "SelectRequest": {
         "properties": {

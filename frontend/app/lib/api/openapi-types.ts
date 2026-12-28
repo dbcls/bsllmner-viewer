@@ -857,7 +857,43 @@ export interface components {
              * Relatedterms
              * @description The related terms of the BioSample that satisfy a clause of `q` on a related term field, in the order of the related term fields of the dataset; empty when `q` has no such clause
              */
-            relatedTerms: components["schemas"]["RelatedTerm"][];
+            relatedTerms: components["schemas"]["EntryItemRelatedTerm"][];
+        };
+        /**
+         * EntryItemRelatedTerm
+         * @description A related term of a BioSample that satisfies a clause of `q`, with the clauses that it satisfies.
+         */
+        EntryItemRelatedTerm: {
+            /**
+             * Field
+             * @description Related term field, such as `disease_from_cell_line`
+             */
+            field: string;
+            /**
+             * Termid
+             * @description ID of the related term, a term of the target field of the related term field
+             */
+            termId: string;
+            /**
+             * Label
+             * @description Label of the related term
+             */
+            label: string | null;
+            /**
+             * Sourcetermid
+             * @description ID of the annotation term of the BioSample, in the source field, that gives the related term
+             */
+            sourceTermId: string;
+            /**
+             * Sourcelabel
+             * @description Label of that annotation term
+             */
+            sourceLabel: string | null;
+            /**
+             * Satisfiedclauses
+             * @description The clauses of `q` on the related term field that the related term satisfies, in the order of `q`. The term of each clause is the related term or an ancestor of the related term
+             */
+            satisfiedClauses: components["schemas"]["Clause-Output"][];
         };
         /** EntryRelatedTerm */
         EntryRelatedTerm: {
@@ -1159,37 +1195,6 @@ export interface components {
             pagination: components["schemas"]["Pagination"];
             /** Items */
             items: components["schemas"]["Project"][];
-        };
-        /**
-         * RelatedTerm
-         * @description A term that a BioSample gets in the target field of a related term field from an annotation of another field.
-         */
-        RelatedTerm: {
-            /**
-             * Field
-             * @description Related term field, such as `disease_from_cell_line`
-             */
-            field: string;
-            /**
-             * Termid
-             * @description ID of the related term, a term of the target field of the related term field
-             */
-            termId: string;
-            /**
-             * Label
-             * @description Label of the related term
-             */
-            label: string | null;
-            /**
-             * Sourcetermid
-             * @description ID of the annotation term of the BioSample, in the source field, that gives the related term
-             */
-            sourceTermId: string;
-            /**
-             * Sourcelabel
-             * @description Label of that annotation term
-             */
-            sourceLabel: string | null;
         };
         /** SelectRequest */
         SelectRequest: {

@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from bsllmner_viewer.dsl.ast import FieldClause, Node, leaves
+from bsllmner_viewer.dsl.ast import Node, leaves
+from bsllmner_viewer.dsl.parser import parse
 from tests.api_helpers import accessions, condition_q, entry_items
 from tests.pbt.api.test_condition_truth import RELATED_TERM_CASES, with_descendants
 from tests.related_terms_oracle import RelatedTerm, synthetic_related_terms
@@ -62,12 +63,12 @@ def test_a_related_term_clause_and_its_negation_split_the_matches_of_a_condition
         assert not with_clause & without_clause
 
 
-def _named(ast: Node | None) -> dict[str, set[str]]:
-    """The terms and their descendants that the clauses of a condition name on each related term field."""
-    named: dict[str, set[str]] = {}
-    for leaf in [] if ast is None else leaves(ast):
-        if isinstance(leaf, FieldClause) and leaf.field in FIELD_ORDER and isinstance(leaf.value, str):
-            named.setdefault(leaf.field, set()).update(with_descendants(leaf.value))
+def _named(q: str | None) -> dict[str, list[str]]:
+    """The terms that the clauses of a condition name on each related term field, in the order of the condition."""
+    named: dict[str, list[str]] = {}
+    for leaf in [] if q is None else leaves(parse(q)):
+        if leaf.field in FIELD_ORDER and isinstance(leaf.value, str) and leaf.value not in named.get(leaf.field, []):
+            named.setdefault(leaf.field, []).append(leaf.value)
     return named
 
 
@@ -76,21 +77,27 @@ def _named(ast: Node | None) -> dict[str, set[str]]:
 def test_an_entry_item_lists_the_related_terms_of_its_biosample_that_satisfy_a_related_term_clause_of_the_condition(
     client: TestClient, related: set[RelatedTerm], ast: Node | None
 ) -> None:
-    named = _named(ast)
-    for item in entry_items(client, condition_q(ast)):
+    q = condition_q(ast)
+    named = _named(q)
+    for item in entry_items(client, q):
         rows = sorted(
             (FIELD_ORDER.index(name), term, source)
             for biosample, name, term, source in related
-            if biosample == item["identifier"] and term in named.get(name, set())
+            if biosample == item["identifier"]
         )
-        expected: list[dict[str, Any]] = [
-            {
-                "field": FIELD_ORDER[position],
-                "termId": term,
-                "label": LABELS[term],
-                "sourceTermId": source,
-                "sourceLabel": LABELS[source],
-            }
-            for position, term, source in rows
-        ]
+        expected: list[dict[str, Any]] = []
+        for position, term, source in rows:
+            name = FIELD_ORDER[position]
+            satisfied = [given for given in named.get(name, []) if term in with_descendants(given)]
+            if satisfied:
+                expected.append(
+                    {
+                        "field": name,
+                        "termId": term,
+                        "label": LABELS[term],
+                        "sourceTermId": source,
+                        "sourceLabel": LABELS[source],
+                        "satisfiedClauses": [{"field": name, "value": given} for given in satisfied],
+                    }
+                )
         assert item["relatedTerms"] == expected, item["identifier"]
