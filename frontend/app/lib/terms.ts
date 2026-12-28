@@ -19,11 +19,15 @@ export const termFieldOptions = (fields: string[]): { value: string; label: stri
   ...fields.map((f) => ({ value: f, label: fieldLabel(f) })),
 ]
 
-/** The props of a term row for a search hit. The field is named only when the search covers every field. */
+/**
+ * The props of a term row for a search hit. The field is named only when the search covers every field. A hit whose count
+ * has units that only its related term fields give also shows the number of these units.
+ */
 export const termHitRowProps = (hit: TermHit, everyField: boolean, query: string | undefined) => ({
   label: hit.label ?? hit.termId,
   id: hit.termId,
   count: formatCount(hit.count),
+  ...(hit.relatedCount > 0 ? { added: `+${formatCount(hit.relatedCount)}` } : {}),
   ...(everyField ? { field: fieldLabel(hit.field) } : {}),
   ...(hit.matchedSynonym ? { synonym: hit.matchedSynonym } : {}),
   highlight: query ?? "",

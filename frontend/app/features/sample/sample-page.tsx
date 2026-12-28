@@ -9,8 +9,19 @@ import { backHref } from "~/lib/back-link"
 import { chipAtlasHref, ddbjSearchHref, ncbiHref, taxonomyHref } from "~/lib/external-links"
 import { formatCount } from "~/lib/format"
 import { fieldLabel, hasStatusValue, statusInfo, VALUE_STATUSES } from "~/lib/labels"
+import {
+  RELATED_TERM_LABEL,
+  RELATED_TERM_MEANING,
+  type RelatedField,
+  relatedFields,
+  relatedFromText,
+  relatedOrigin,
+  relatedTermClauses,
+  type RelatedTermGroup,
+  relatedTermsIn,
+} from "~/lib/related-terms"
 import { crawlRel, ENTRIES_SECTION, pageTitle } from "~/lib/site"
-import { Card, cn, ErrorNotice,ExternalLink, HelpHint, PageHeading, PageMeta, Pager, SectionHeading, Skeleton, StatusMeanings, StatusPill, Tag } from "~/ui"
+import { Card, cn, ErrorNotice,ExternalLink, HelpHint, PageHeading, PageMeta, Pager, SectionHeading, Skeleton, type StatusMeaning, StatusMeanings, StatusPill, Tag } from "~/ui"
 
 import { BioSamplesLink } from "./biosamples-link"
 import { entryDescription } from "./entry-description"
@@ -23,6 +34,7 @@ type SamplePageProps = {
 
 type EntryMetadata = EntryResponse["metadata"][number]
 type EntryAnnotation = EntryResponse["annotations"][number]
+type EntryRelatedTerm = EntryResponse["relatedTerms"][number]
 type EntryExperiment = EntryResponse["experiments"][number]
 type EntryBioProject = EntryResponse["bioprojects"][number]
 
@@ -93,7 +105,7 @@ export const SamplePage = ({ accession }: SamplePageProps) => {
       </div>
       <div className="grid grid-cols-2 items-start gap-4">
         <OriginalMetadata entry={data} highlighted={highlighted} />
-        <Annotations entry={data} highlighted={highlighted} onHighlight={setHighlighted} />
+        <Annotations entry={data} related={relatedFields(dataset.data)} highlighted={highlighted} onHighlight={setHighlighted} />
       </div>
       <div className="mt-4 grid grid-cols-2 items-start gap-4">
         {/* Keyed by the BioSample, so that another BioSample opens on the first page of each card. */}
@@ -381,34 +393,65 @@ const MarkedText = ({ text, spans, active }: { text: string; spans: Span[]; acti
 
 type AnnotationsProps = {
   entry: EntryResponse
+  /** The related term fields of the dataset. */
+  related: readonly RelatedField[]
   highlighted: string | null
   onHighlight: (field: string | null) => void
 }
 
-const Annotations = ({ entry, highlighted, onHighlight }: AnnotationsProps) => (
-  <Card padding="lg">
-    <CardHeading help={<HelpHint label="About annotation status">{STATUS_HELP}</HelpHint>}>Annotations</CardHeading>
-    {entry.annotations.map((annotation) => (
-      <AnnotationRow key={annotation.field} annotation={annotation} highlighted={highlighted} onHighlight={onHighlight} />
-    ))}
-  </Card>
-)
+/**
+ * The annotations of the BioSample, one row for each value of each field. The related terms of the BioSample in a field
+ * follow the annotations of the field, in the last row of the field.
+ */
+const Annotations = ({ entry, related, highlighted, onHighlight }: AnnotationsProps) => {
+  const lastRow = new Map(entry.annotations.map((annotation, index) => [annotation.field, index]))
+  return (
+    <Card padding="lg">
+      <CardHeading help={<HelpHint label="About annotation status">{related.length > 0 ? STATUS_HELP_RELATED : STATUS_HELP}</HelpHint>}>Annotations</CardHeading>
+      {entry.annotations.map((annotation, index) => (
+        <AnnotationRow
+          key={`${annotation.field}:${index}`}
+          annotation={annotation}
+          relatedTerms={lastRow.get(annotation.field) === index ? relatedTermsIn(entry.relatedTerms, related, annotation.field) : NO_RELATED_TERMS}
+          related={related}
+          highlighted={highlighted}
+          onHighlight={onHighlight}
+        />
+      ))}
+    </Card>
+  )
+}
 
-const STATUS_HELP = (
-  <StatusMeanings statuses={VALUE_STATUSES.map((code) => ({ code, ...statusInfo(code) }))}>
-    {"A field without a value has no extracted value. The BioSample can still have the property."}
-  </StatusMeanings>
-)
+const NO_RELATED_TERMS: RelatedTermGroup<EntryRelatedTerm>[] = []
 
-const AnnotationRow = ({
-  annotation,
-  highlighted,
-  onHighlight,
-}: {
+const VALUE_MEANINGS: StatusMeaning[] = VALUE_STATUSES.map((code) => ({ code, ...statusInfo(code) }))
+
+/** The mark of a related term, which names the annotation term that gives the related term. */
+const RELATED_TERM: StatusMeaning = {
+  code: "related_term",
+  label: RELATED_TERM_LABEL,
+  meaning: `${RELATED_TERM_MEANING} The mark names the term of that annotation.`,
+  mark: "linked",
+  tone: "plain",
+}
+
+const STATUS_SENTENCE = "A field without a value has no extracted value. The BioSample can still have the property."
+
+const STATUS_HELP = <StatusMeanings statuses={VALUE_MEANINGS}>{STATUS_SENTENCE}</StatusMeanings>
+
+/** The help of a dataset with related term fields, which also says what the mark of a related term means. */
+const STATUS_HELP_RELATED = <StatusMeanings statuses={[...VALUE_MEANINGS, RELATED_TERM]}>{STATUS_SENTENCE}</StatusMeanings>
+
+type AnnotationRowProps = {
   annotation: EntryAnnotation
+  /** The related terms of the BioSample in the field of the annotation, one for each term, for the last row of the field. */
+  relatedTerms: RelatedTermGroup<EntryRelatedTerm>[]
+  related: readonly RelatedField[]
   highlighted: string | null
   onHighlight: (field: string | null) => void
-}) => {
+}
+
+const AnnotationRow = ({ annotation, relatedTerms, related, highlighted, onHighlight }: AnnotationRowProps) => {
   const info = statusInfo(annotation.status)
   const shown = hasStatusValue(annotation.status)
   // The last column holds the widest status chip that a row shows, Unique match, so that the values of every row start
@@ -418,27 +461,60 @@ const AnnotationRow = ({
       onMouseEnter={() => onHighlight(annotation.field)}
       onMouseLeave={() => onHighlight(null)}
       className={cn(
-        "grid grid-cols-annotation-row items-center gap-x-2.5 rounded-tag px-1.5 py-1.5 text-fs-body-sm",
+        "grid grid-cols-annotation-row items-center gap-x-2.5 gap-y-1.5 rounded-tag px-1.5 py-1.5 text-fs-body-sm",
         ROW_RULE,
         highlighted === annotation.field && "bg-selection-soft",
       )}
     >
       <span className="text-ink-mid">{fieldLabel(annotation.field)}</span>
-      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {shown && annotation.value && <span className={info.group === "mapped" ? "text-ink" : "text-ink-soft"}>“{annotation.value}”</span>}
-        {annotation.termId && (
-          <>
-            <span className="text-ink-soft">→</span>
-            <TermPopover label={annotation.label ?? annotation.termId} termId={annotation.termId} clauses={annotation.clauses} />
-          </>
-        )}
-      </span>
+      {/* Without a value, the first related term is on the line of the field name. */}
+      {(shown || relatedTerms.length === 0) && (
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {shown && annotation.value && <span className={info.group === "mapped" ? "text-ink" : "text-ink-soft"}>“{annotation.value}”</span>}
+          {annotation.termId && (
+            <>
+              <span className="text-ink-soft">→</span>
+              <TermPopover label={annotation.label ?? annotation.termId} termId={annotation.termId} clauses={annotation.clauses} />
+            </>
+          )}
+        </span>
+      )}
       {shown && (
         <span className="flex justify-end">
           <StatusPill mark={info.mark} tone={info.tone} label={info.label} />
         </span>
       )}
+      {relatedTerms.map((term) => (
+        <RelatedTermLine key={term.termId} term={term} related={related} />
+      ))}
     </div>
+  )
+}
+
+/**
+ * A related term of the BioSample, on a line of its own under the annotation of its field: the term, and at the right
+ * end the annotation term that gives the related term. The line spans the columns of the value and the status, because
+ * the label of a term can be longer than a status. The mark takes at most two thirds of the line, and a longer label
+ * ends with an ellipsis. A term that several related term fields give has one line, and its panel lists each of them.
+ */
+const RelatedTermLine = ({ term, related }: { term: RelatedTermGroup<EntryRelatedTerm>; related: readonly RelatedField[] }) => {
+  const sources = term.origins.filter((origin, index) => term.origins.findIndex((other) => other.sourceTermId === origin.sourceTermId) === index)
+  return (
+    <span className="col-span-2 col-start-2 flex min-w-0 items-center gap-x-2.5">
+      <span className="min-w-0 flex-1">
+        <TermPopover
+          label={term.label ?? term.termId}
+          termId={term.termId}
+          clauses={relatedTermClauses(term.origins)}
+          origins={term.origins.map((origin) => relatedOrigin(origin, related))}
+        />
+      </span>
+      <span className="flex max-w-2/3 min-w-0 flex-col items-end gap-1">
+        {sources.map((source) => (
+          <StatusPill key={source.sourceTermId} mark="linked" tone="plain" label={relatedFromText(source)} />
+        ))}
+      </span>
+    </span>
   )
 }
 

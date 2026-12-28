@@ -5,9 +5,11 @@ import { isInvalidCondition } from "~/lib/api/client"
 import { useDataset, useEntries } from "~/lib/api/queries"
 import type { Clause } from "~/lib/api/types"
 import { copyText } from "~/lib/export"
+import { relatedFields, relatedTargets } from "~/lib/related-terms"
 import { ENTRIES_SECTION, pageTitle, SITE_DESCRIPTION } from "~/lib/site"
 import { Alert, Card, PageMeta, useAlert } from "~/ui"
 
+import { relatedClausesOf } from "./ast"
 import { ConditionBar } from "./condition-bar"
 import { ConditionPanel } from "./condition-panel"
 import { DistributionTab } from "./distribution/distribution-tab"
@@ -32,6 +34,7 @@ export const WorkspacePage = () => {
   const broken = Boolean(condition.parseError)
   const dataset = useDataset()
   const fields = dataset.data?.fields.map((f) => f.name) ?? []
+  const related = relatedFields(dataset.data)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [apiOpen, setApiOpen] = useState(false)
   // True while the entries pasted into an axis are being resolved. The page holds this flag, not the view, so the flag
@@ -42,7 +45,12 @@ export const WorkspacePage = () => {
   const pastEnd = replaceIfCurrent(latest, update)
 
   const onPick = (clauses: Clause[]) => {
-    void condition.toggle(clauses)
+    // A term that the condition has leaves with every clause on a related term field with the term, as its chip does.
+    // The clauses of the picked term name only the related term fields that are on in the dialog.
+    if (condition.isSelected(clauses)) {
+      const targets = relatedTargets(related)
+      void condition.remove(clauses.flatMap((clause) => [clause, ...relatedClausesOf(clause, condition.selected, targets)]))
+    } else void condition.toggle(clauses)
     setPickerOpen(false)
   }
 
@@ -81,6 +89,7 @@ export const WorkspacePage = () => {
             {!broken && state.tab === "samples" && (
               <SamplesTab
                 state={state}
+                labels={condition.labels}
                 onPage={(page) => update({ page })}
                 onPastEnd={pastEnd}
                 onPerPage={(perPage) => update({ perPage, page: 1 })}
@@ -135,6 +144,7 @@ export const WorkspacePage = () => {
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         fields={fields}
+        related={related}
         q={state.q}
         isSelected={condition.isSelected}
         onPick={onPick}

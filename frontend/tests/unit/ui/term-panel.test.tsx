@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { TermPanel, type TermPanelDetails } from "~/ui/term-panel"
+import { RelatedOrigins } from "~/ui/related-origins"
+import { TermPanel, type TermPanelDetails, TermPanelRow } from "~/ui/term-panel"
 
 const CHEBI: TermPanelDetails = {
   synonyms: ["DMSO", "dimethyl sulphoxide"],
@@ -40,5 +41,85 @@ describe("TermPanel", () => {
     renderPanel(null, "Show BioSamples with this term")
     expect(screen.queryByText("Synonyms")).toBeNull()
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Show BioSamples with this term"])
+  })
+})
+
+describe("TermPanel with the rows of the caller", () => {
+  const rows = <TermPanelRow name="From cell line">MCF-7</TermPanelRow>
+
+  it("shows the rows of the caller before the synonyms and the parent terms", () => {
+    const { container } = render(
+      <TermPanel label="dimethyl sulfoxide" termId="CHEBI:28262" details={CHEBI}>
+        {rows}
+      </TermPanel>,
+    )
+    expect(container.textContent).toMatch(/CHEBI:28262From cell lineMCF-7Synonyms.*Parent terms/)
+  })
+
+  it("shows only the rows of the caller and the link when it is brief, also before the details arrive", () => {
+    const { rerender } = render(
+      <TermPanel label="dimethyl sulfoxide" termId="CHEBI:28262" details={undefined} brief>
+        {rows}
+      </TermPanel>,
+    )
+    expect(screen.getByText("MCF-7")).toBeTruthy()
+    expect(screen.queryByText("Synonyms")).toBeNull()
+    rerender(
+      <TermPanel label="dimethyl sulfoxide" termId="CHEBI:28262" details={CHEBI} brief>
+        {rows}
+      </TermPanel>,
+    )
+    expect(screen.queryByText("Synonyms")).toBeNull()
+    expect(screen.queryByText("Parent terms")).toBeNull()
+    expect(screen.getByRole("link", { name: /ChEBI/ })).toHaveAttribute("href", CHEBI.url)
+  })
+})
+
+describe("RelatedOrigins", () => {
+  const ORIGIN = { fromName: "From cell line", sourceLabel: "MCF-7", sourceId: "CVCL:0031" }
+
+  it("shows the annotation term, the relation, the terms of the condition, and the source of the relation", () => {
+    const { container } = render(
+      <RelatedOrigins
+        origins={[
+          {
+            ...ORIGIN,
+            relation: "MCF-7 is a model of this disease",
+            conditions: [
+              { term: "breast cancer", note: "is an upper term" },
+              { term: "cancer", note: "is an upper term" },
+            ],
+            source: "Cellosaurus, through TogoID",
+          },
+        ]}
+      />,
+    )
+    expect(container.textContent).toBe(
+      "From cell lineMCF-7 CVCL:0031RelationMCF-7 is a model of this diseaseConditionbreast cancer is an upper termcancer is an upper termSourceCellosaurus, through TogoID",
+    )
+  })
+
+  it("omits the rows without a value", () => {
+    render(<RelatedOrigins origins={[{ ...ORIGIN, conditions: [] }]} />)
+    expect(screen.getByText("From cell line")).toBeTruthy()
+    expect(screen.queryByText("Relation")).toBeNull()
+    expect(screen.queryByText("Condition")).toBeNull()
+    expect(screen.queryByText("Source")).toBeNull()
+  })
+
+  it("shows the rows of each origin of a term that has several", () => {
+    render(
+      <RelatedOrigins
+        origins={[
+          { ...ORIGIN, sourceLabel: "Hep-G2", relation: "Hep-G2 was derived from this tissue" },
+          { ...ORIGIN, sourceLabel: "Hep-G2", relation: "The disease of Hep-G2 is observed in this tissue" },
+        ]}
+      />,
+    )
+    expect(screen.getAllByText("From cell line")).toHaveLength(2)
+    expect(screen.getAllByText("Relation").map((name) => name.nextElementSibling?.textContent)).toEqual([
+      "Hep-G2 was derived from this tissue",
+      "The disease of Hep-G2 is observed in this tissue",
+    ])
   })
 })

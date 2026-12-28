@@ -26,6 +26,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
           overexpressed_gene: Array.from({ length: 5 }, (_, index) => gene(index + 1)),
           drug: [{ value: "a long drug name that is cut", termId: null, label: null, status: "unmapped_no_candidate" }],
         },
+        relatedTerms: [],
       }
       return ok({ items: [item], pagination: { page: 1, perPage: 20, total: 1 } })
     }
@@ -41,7 +42,7 @@ const renderTab = () =>
   renderWithQuery(
     <MemoryRouter initialEntries={["/entries"]}>
       <Routes>
-        <Route path="/entries" element={<SamplesTab state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="" />} />
+        <Route path="/entries" element={<SamplesTab labels={{}} state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="" />} />
         <Route path="/entries/:accession" element={<p>the sample page</p>} />
       </Routes>
     </MemoryRouter>,

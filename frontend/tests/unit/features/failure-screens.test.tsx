@@ -28,7 +28,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
     }
     if (path === "/api/terms") return answer(net.terms, { field: null, query: "liver", populationQ: null, unit: "biosample", terms: [] })
     if (path === "/api/entries/biosample/{accession}") {
-      return answer(net.entry, { identifier: "SAMD1", type: "biosample", title: null, organism: null, datePublished: null, run: "run", metadata: [], annotations: [], experiments: [], bioprojects: [] })
+      return answer(net.entry, { identifier: "SAMD1", type: "biosample", title: null, organism: null, datePublished: null, run: "run", metadata: [], annotations: [], relatedTerms: [], experiments: [], bioprojects: [] })
     }
     throw new Error(`unexpected request ${path}`)
   }

@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   added: {} as Record<string, Record<string, number>>,
   /** The counts of the related term fields never arrive, or fail. */
   counts: "ok" as "ok" | "pending" | "failed",
+  /** Whether the dataset has related term fields. */
+  relatedFields: true,
 }))
 
 vi.mock("~/lib/api/client", async (importOriginal) => {
@@ -36,10 +38,14 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
           term("cell_line"),
           term("disease"),
           term("tissue"),
-          related("disease_from_cell_line", "cell_line", "disease"),
-          related("tissue_from_cell_line_origin", "cell_line", "tissue"),
-          related("tissue_from_cell_line_disease", "cell_line", "tissue"),
-          related("tissue_from_disease", "disease", "tissue"),
+          ...(state.relatedFields
+            ? [
+              related("disease_from_cell_line", "cell_line", "disease"),
+              related("tissue_from_cell_line_origin", "cell_line", "tissue"),
+              related("tissue_from_cell_line_disease", "cell_line", "tissue"),
+              related("tissue_from_disease", "disease", "tissue"),
+            ]
+            : []),
         ],
         targetAssays: [],
         assays: [],
@@ -118,6 +124,39 @@ beforeEach(() => {
   state.selects = []
   state.added = {}
   state.counts = "ok"
+  state.relatedFields = true
+})
+
+describe("the help of the related term fields in the condition panel", () => {
+  const help = () => panel().queryByRole("button", { name: "About related terms" })
+
+  it("is beside the heading of the terms, also before the condition has a term with a switch", async () => {
+    const mcf7: Clause = { field: "cell_line", value: "CVCL:1" }
+    parsed(leaf(mcf7), [mcf7])
+    await open()
+    expect(panel().queryByRole("switch")).toBeNull()
+    expect(help()?.parentElement?.parentElement).toContainElement(panel().getByRole("heading", { name: "Annotation terms" }))
+  })
+
+  it("says what a switch does, with an example on the first related term field of the dataset, and what the number beside a switch counts", async () => {
+    parsed(leaf(LIVER), [LIVER])
+    await open()
+    await userEvent.click(help() as HTMLElement)
+    expect([...screen.getByRole("tooltip").children].map((sentence) => sentence.textContent)).toEqual([
+      "A term of the condition can have Related switches under it. A Related switch also matches the BioSamples that get the term from their annotation in another field.",
+      "For example, Cell lines under a disease term also matches the BioSamples that get the term from their cell line.",
+      "The number beside a switch is the count of BioSamples that the switch adds.",
+    ])
+  })
+
+  it("is not shown for a dataset without related term fields", async () => {
+    state.relatedFields = false
+    parsed(leaf(LIVER), [LIVER])
+    await open()
+    expect(panel().getByRole("heading", { name: "Annotation terms" })).toBeInTheDocument()
+    expect(help()).toBeNull()
+    expect(panel().queryByRole("switch")).toBeNull()
+  })
 })
 
 describe("the switches of the related term fields in the condition panel", () => {

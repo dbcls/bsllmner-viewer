@@ -69,6 +69,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
           clauses: [],
         },
       ],
+      relatedTerms: [],
       experiments,
       bioprojects: Array.from({ length: accession.startsWith("SAMP") ? count : 0 }, (_, index) => ({
         accession: `PRJNA${index + 1}`,

@@ -90,16 +90,19 @@ type StatusPillProps = Omit<StatusGlyphProps, "size"> & {
   size?: "sm" | "md"
 }
 
-/** An annotation status as a colored chip: its mark and its name. */
+/**
+ * An annotation status as a colored chip: its mark and its name. A name longer than the place of the chip, such as the
+ * label of a term, ends with an ellipsis.
+ */
 export const StatusPill = ({ mark, tone, label, size = "md" }: StatusPillProps) => (
   <span
     className={cn(
-      "inline-flex items-center rounded-tag whitespace-nowrap",
+      "inline-flex max-w-full min-w-0 items-center rounded-tag whitespace-nowrap",
       size === "md" ? "gap-1.5 px-2 py-0.5 text-fs-label" : "h-5 gap-1 px-1.5 text-fs-micro",
       pillClass[tone],
     )}
   >
     <StatusMark mark={mark} />
-    {label}
+    <span className="truncate">{label}</span>
   </span>
 )

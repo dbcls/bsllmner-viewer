@@ -13,7 +13,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
   const { ok } = await import("../query")
   const GET = async (path: string) => {
     if (path === "/api/entries/{type}") {
-      const item = { identifier: "SAMD1", title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {} }
+      const item = { identifier: "SAMD1", title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {}, relatedTerms: [] }
       return ok({ items: [item], pagination: { page: 1, perPage: 20, total: 1 } })
     }
     return ok({ fields: [], totals: { biosample: 1 }, ontologies: [], targetAssays: [] })
@@ -29,7 +29,7 @@ const renderRoutes = () =>
   renderWithQuery(
     <MemoryRouter initialEntries={["/entries"]}>
       <Routes>
-        <Route path="/entries" element={<SamplesTab state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="?q=x" />} />
+        <Route path="/entries" element={<SamplesTab labels={{}} state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="?q=x" />} />
         <Route path="/entries/:accession" element={<LocationState />} />
       </Routes>
     </MemoryRouter>,
@@ -58,7 +58,7 @@ describe("SamplesTab", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null)
     renderWithQuery(
       <MemoryRouter>
-        <SamplesTab state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="" />
+        <SamplesTab labels={{}} state={DEFAULTS} onPage={vi.fn()} onPastEnd={vi.fn()} onPerPage={vi.fn()} search="" />
       </MemoryRouter>,
     )
     const link = (await screen.findByText("DDBJ")).closest("a") as HTMLElement

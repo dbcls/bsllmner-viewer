@@ -60,7 +60,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       case "/api/dsl/parse":
         return ok({ q: init?.params?.query?.q, ast: null, labels: {}, selected: [], keyword: "" })
       case "/api/entries/{type}": {
-        const item = { identifier: "SAMD1", title: "a sample", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {} }
+        const item = { identifier: "SAMD1", title: "a sample", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {}, relatedTerms: [] }
         return ok({ items: [item], pagination: { page: 1, perPage: 20, total: n.entries } })
       }
       case "/api/projects": {

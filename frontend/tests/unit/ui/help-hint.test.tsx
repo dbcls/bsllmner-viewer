@@ -120,4 +120,23 @@ describe("HelpHint keyboard and pointer", () => {
     rerender(<Harness dialog />)
     expect(screen.queryByRole("tooltip")).toBeNull()
   })
+
+  it("puts the bubble at the middle of the button, or with its right edge at the right edge of the button", () => {
+    render(
+      <>
+        <HelpHint label="Middle">in the middle</HelpHint>
+        <HelpHint label="End" align="end">
+          at the end
+        </HelpHint>
+      </>,
+    )
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Middle" }))
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "End" }))
+    const middle = screen.getByText("in the middle")
+    const end = screen.getByText("at the end")
+    expect(middle).toHaveClass("left-1/2", "-translate-x-1/2")
+    expect(middle).not.toHaveClass("right-0")
+    expect(end).toHaveClass("right-0")
+    expect(end).not.toHaveClass("left-1/2", "-translate-x-1/2")
+  })
 })

@@ -39,7 +39,16 @@ describe("the mark of a related term", () => {
 
   it("has a pill with a border on a plain background, unlike the tinted pills of the statuses", () => {
     render(<StatusPill mark="linked" tone="plain" label="Related term" size="sm" />)
-    expect(screen.getByText("Related term")).toHaveClass("border", "border-border-soft", "bg-surface-subtle")
+    expect(screen.getByText("Related term").parentElement).toHaveClass("border", "border-border-soft", "bg-surface-subtle")
+  })
+})
+
+describe("StatusPill", () => {
+  it("ends a name longer than its place with an ellipsis, and is never wider than its place", () => {
+    render(<StatusPill mark="linked" tone="plain" label="From endothelial cell of hepatic sinusoid" />)
+    const name = screen.getByText("From endothelial cell of hepatic sinusoid")
+    expect(name).toHaveClass("truncate")
+    expect(name.parentElement).toHaveClass("max-w-full", "min-w-0")
   })
 })
 

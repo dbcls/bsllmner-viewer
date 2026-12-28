@@ -26,7 +26,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
       if (net.entry !== "ok") return failure(net.entry)
       const annotation = { field: "cell_line", value: "MCF7", status: "mapped_exact", termId: "CVCL:0031", label: "MCF-7", clauses: [], evidence: [] }
       const organism = { identifier: "9606", name: "Homo sapiens" }
-      return ok({ identifier: init?.params.path.accession, type: "biosample", title: "a sample", organism, datePublished: null, run: "run", metadata: [], annotations: [annotation], experiments: [], bioprojects: [] })
+      return ok({ identifier: init?.params.path.accession, type: "biosample", title: "a sample", organism, datePublished: null, run: "run", metadata: [], annotations: [annotation], relatedTerms: [], experiments: [], bioprojects: [] })
     }
     // Every other request never answers. The tests check only the head of the document.
     return new Promise(() => undefined)

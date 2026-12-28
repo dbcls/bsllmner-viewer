@@ -10,6 +10,11 @@ describe("termHitRowProps", () => {
     expect("field" in termHitRowProps(hit, false, "x")).toBe(false)
     expect(termHitRowProps(hit, true, "x")).toMatchObject({ field: "Disease", label: "MONDO:1", id: "MONDO:1", count: "1,234", highlight: "x" })
   })
+
+  it("shows what the related term fields add to the count of a hit, and nothing for a hit that they add nothing to", () => {
+    expect(termHitRowProps({ ...hit, count: 150471, relatedCount: 85389 }, false, "")).toMatchObject({ count: "150,471", added: "+85,389" })
+    expect("added" in termHitRowProps(hit, false, "")).toBe(false)
+  })
 })
 
 describe("termPanelDetails", () => {

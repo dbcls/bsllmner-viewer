@@ -325,6 +325,8 @@ export type TermsParams = {
   unit?: Unit
   selfExclusion: boolean
   limit?: number
+  /** The related term fields whose clauses every hit has, by name and joined with commas. */
+  related?: string
 }
 
 /** The terms whose labels match a text, counted in the population of the condition. */
@@ -339,6 +341,7 @@ export const fetchTerms = async (params: TermsParams): Promise<TermsResponse> =>
           unit: params.unit,
           facetSelfExclude: params.selfExclusion,
           limit: params.limit,
+          related: params.related,
         }),
       },
     }),

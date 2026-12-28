@@ -12,6 +12,7 @@ import { ACTION_ICON, Button, Caption, CheckboxRow, Clickable, cn, ErrorNotice,F
 
 import { AssayTag } from "./assay-tags"
 import { clauseLabel, clausesOfField, relatedClausesOf } from "./ast"
+import { RelatedHelp } from "./related-help"
 import type { Condition } from "./use-condition"
 
 type ConditionPanelProps = {
@@ -72,11 +73,24 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
   const terms = fields.flatMap((field) => clausesOfField(selected, field.name))
   const related = relatedFields(dataset.data)
   const targets = relatedTargets(related)
+  const relatedExample = related[0]
 
   return (
     <aside className="w-sidebar shrink-0 border-r border-border-soft bg-surface px-4 pt-3.5 pb-6 text-fs-body-sm">
       <KeywordSearch condition={condition} />
-      <PaneHeading>Annotation terms</PaneHeading>
+      <PaneHeading
+        aside={
+          relatedExample && (
+            <RelatedHelp
+              example={relatedExample}
+              lead="A term of the condition can have Related switches under it."
+              note="The number beside a switch is the count of BioSamples that the switch adds."
+            />
+          )
+        }
+      >
+        Annotation terms
+      </PaneHeading>
       <Section>
         <Button kind="outline" size="sm" icon={ACTION_ICON.add} onClick={onAddTerm} disabled={Boolean(condition.parseError)}>
           Add term

@@ -7,6 +7,8 @@ type TermRowContentProps = {
   label: string
   id: string
   count: string
+  /** The part of the count that related term fields add, such as "+1,234", before the count. */
+  added?: string
   field?: string
   /** The synonym that the search matched, when the label and the ID did not. */
   synonym?: string
@@ -72,9 +74,9 @@ export const termRowClass = (padding: RowPadding = "sm", selected = false): stri
 /**
  * One term of a search result on one line: its field (when the search covers every field), label, the synonym that the
  * search matched, and ID, with its count at the right edge. The unit of the count is named once, by the list around the
- * rows.
+ * rows. The count has a column of one width in every row, so that the added counts of the rows end at the same place.
  */
-export const TermRowContent = ({ label, id, count, field, synonym, highlight, note }: TermRowContentProps) => (
+export const TermRowContent = ({ label, id, count, added, field, synonym, highlight, note }: TermRowContentProps) => (
   <>
     {field && <span className="shrink-0 rounded-tag bg-brand-tint px-1.5 text-fs-label leading-snug text-brand">{field}</span>}
     <span className="min-w-0 shrink truncate font-medium text-ink">
@@ -87,7 +89,8 @@ export const TermRowContent = ({ label, id, count, field, synonym, highlight, no
     )}
     <span className="shrink-0 font-mono text-fs-micro text-ink-soft">{id}</span>
     {note && <span className="shrink-0 text-fs-micro font-semibold text-brand">{note}</span>}
-    <span className="ml-auto shrink-0 pl-2 text-right font-mono text-fs-label text-ink-mid">{count}</span>
+    {added && <span className="ml-auto shrink-0 pl-2 font-mono text-fs-label text-ink-soft">{added}</span>}
+    <span className={cn("min-w-20 shrink-0 pl-2 text-right font-mono text-fs-label text-ink-mid", !added && "ml-auto")}>{count}</span>
   </>
 )
 

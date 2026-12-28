@@ -29,7 +29,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
     if (net.mode === 400 || net.mode === 500) return failure(net.mode, "too many")
     if (net.mode === "pastEnd") return ok({ items: [], pagination: { page: 9, perPage: 20, total: 41 } })
     if (net.mode === "held") {
-      const item = (identifier: string) => ({ identifier, title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {} })
+      const item = (identifier: string) => ({ identifier, title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {}, relatedTerms: [] })
       if (init?.params?.query?.q === "c:d") {
         await new Promise<void>((resolve) => {
           net.release = resolve
@@ -41,7 +41,7 @@ vi.mock("~/lib/api/client", async (importOriginal) => {
     const empty = net.mode === "empty"
     const pagination = { page: 1, perPage: 20, total: empty ? 0 : 1 }
     if (path === "/api/entries/{type}") {
-      const item = { identifier: "SAMD1", title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {} }
+      const item = { identifier: "SAMD1", title: "t", organism: null, libraryStrategy: [], bioprojects: [], datePublished: null, annotations: {}, relatedTerms: [] }
       return ok({ items: empty ? [] : [item], pagination })
     }
     if (path === "/api/projects") {
@@ -77,7 +77,7 @@ const views: { name: string; target: string; loaded: string; empty: string; rend
     loaded: "SAMD1",
     target: "Could not load the BioSamples.",
     empty: "No BioSamples match this condition.",
-    render: () => renderWithQuery(<MemoryRouter><SamplesTab state={DEFAULTS} onPage={noop} onPerPage={noop} onPastEnd={noop} search="" /></MemoryRouter>),
+    render: () => renderWithQuery(<MemoryRouter><SamplesTab labels={{}} state={DEFAULTS} onPage={noop} onPerPage={noop} onPastEnd={noop} search="" /></MemoryRouter>),
   },
   {
     name: "Projects",
@@ -172,7 +172,7 @@ describe("the page of a table", () => {
     net.mode = "empty"
     renderWithQuery(
       <MemoryRouter>
-        <SamplesTab state={{ ...DEFAULTS, page: 4 }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
+        <SamplesTab labels={{}} state={{ ...DEFAULTS, page: 4 }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
       </MemoryRouter>,
     )
     await vi.waitFor(() => expect(onPastEnd).toHaveBeenCalledWith(1, { q: null, page: 4 }))
@@ -183,7 +183,7 @@ describe("the page of a table", () => {
     net.mode = "pastEnd"
     renderWithQuery(
       <MemoryRouter>
-        <SamplesTab state={{ ...DEFAULTS, page: 9 }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
+        <SamplesTab labels={{}} state={{ ...DEFAULTS, page: 9 }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
       </MemoryRouter>,
     )
     await vi.waitFor(() => expect(onPastEnd).toHaveBeenCalledWith(3, { q: null, page: 9 }))
@@ -195,7 +195,7 @@ describe("the page of a table", () => {
     net.mode = "held"
     const tab = (q: string, page: number) => (
       <MemoryRouter>
-        <SamplesTab state={{ ...DEFAULTS, q, page }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
+        <SamplesTab labels={{}} state={{ ...DEFAULTS, q, page }} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
       </MemoryRouter>
     )
     const { rerender } = renderWithQuery(tab("a:b", 1))
@@ -219,7 +219,7 @@ describe("the page of a table", () => {
     const onPastEnd = vi.fn()
     renderWithQuery(
       <MemoryRouter>
-        <SamplesTab state={DEFAULTS} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
+        <SamplesTab labels={{}} state={DEFAULTS} onPage={noop} onPerPage={noop} onPastEnd={onPastEnd} search="" />
       </MemoryRouter>,
     )
     await screen.findByText("SAMD1")

@@ -28,6 +28,29 @@ describe("TermRow", () => {
     expect(screen.getByRole("button")).toHaveTextContent("neuronCL:0000540")
   })
 
+  it("shows what related term fields add before the count, and nothing in its place without it", () => {
+    render(
+      <>
+        <TermRow label="liver" id="UBERON:0002107" count="218,279" added="+32,408" onClick={vi.fn()} />
+        <TermRow label="liver bud" id="UBERON:0008836" count="2" onClick={vi.fn()} />
+      </>,
+    )
+    const [liver, bud] = screen.getAllByRole("button")
+    expect(liver).toHaveTextContent("UBERON:0002107+32,408218,279")
+    expect(bud).toHaveTextContent(/UBERON:00088362$/)
+  })
+
+  it("gives the count a column of one width, so that the added counts of the rows end at the same place", () => {
+    render(
+      <>
+        <TermRow label="liver" id="UBERON:0002107" count="218,279" added="+32,408" onClick={vi.fn()} />
+        <TermRow label="liver bud" id="UBERON:0008836" count="2" onClick={vi.fn()} />
+      </>,
+    )
+    expect(screen.getByText("218,279")).toHaveClass("min-w-20", "text-right")
+    expect(screen.getByText("2")).toHaveClass("min-w-20", "text-right")
+  })
+
   it("reports a click", async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()

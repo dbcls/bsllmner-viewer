@@ -10,6 +10,11 @@ type HelpHintProps = {
   label: string
   /** Where the bubble opens. `top` keeps a bubble near the bottom of the page from making the page taller. */
   side?: "bottom" | "top"
+  /**
+   * Where the bubble is beside the button. `end` puts the right edge of the bubble at the right edge of the button, for
+   * a button at the right edge of a box that cuts what leaves it, such as a dialog.
+   */
+  align?: "center" | "end"
   children: ReactNode
 }
 
@@ -21,7 +26,7 @@ type HelpHintProps = {
  * wide, and its hit area is 27px wide. The button keeps the same space (8px) from the element before it on every
  * screen, so a container puts it after that element without a gap of its own.
  */
-export const HelpHint = ({ label, side = "bottom", children }: HelpHintProps) => {
+export const HelpHint = ({ label, side = "bottom", align = "center", children }: HelpHintProps) => {
   const [hovered, setHovered] = useState(false)
   const [pinned, setPinned] = useState(false)
   const wrapper = useRef<HTMLSpanElement | null>(null)
@@ -73,7 +78,8 @@ export const HelpHint = ({ label, side = "bottom", children }: HelpHintProps) =>
           id={bubbleId}
           role="tooltip"
           className={cn(
-            "absolute left-1/2 z-tooltip w-max max-w-64 -translate-x-1/2 rounded-button border border-border-soft bg-surface px-3 py-2 text-fs-label leading-snug font-normal whitespace-normal text-ink shadow-card-hover",
+            "absolute z-tooltip w-max max-w-64 rounded-button border border-border-soft bg-surface px-3 py-2 text-fs-label leading-snug font-normal whitespace-normal text-ink shadow-card-hover",
+            align === "center" ? "left-1/2 -translate-x-1/2" : "right-0",
             // The bridge covers the gap to the button, so the pointer can cross it without leaving the wrapper.
             "before:absolute before:inset-x-0 before:h-2 before:content-['']",
             side === "bottom" ? "top-full mt-1.5 before:-top-2" : "bottom-full mb-1.5 before:-bottom-2",
