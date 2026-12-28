@@ -44,6 +44,25 @@ describe("TermPanel", () => {
   })
 })
 
+describe("the part of a TermPanel that scrolls in a low panel", () => {
+  it("has the rows of the caller, the synonyms, and the parent terms, and not the label, the ID, or the last line", () => {
+    const { container } = render(
+      <TermPanel label="dimethyl sulfoxide" termId="CHEBI:28262" details={CHEBI} action={<a href="#show">Show BioSamples with this term</a>}>
+        <TermPanelRow name="From cell line">MCF-7</TermPanelRow>
+      </TermPanel>,
+    )
+    const scrolled = container.querySelectorAll("[data-panel-scroll]")
+    expect(scrolled).toHaveLength(1)
+    const rows = scrolled[0] as HTMLElement
+    expect(rows).toHaveClass("min-h-0", "overflow-y-auto")
+    expect(rows.textContent).toBe("From cell lineMCF-7SynonymsDMSO, dimethyl sulphoxideParent termssulfoxide, CHEBI:134179")
+    for (const kept of [screen.getByText("dimethyl sulfoxide"), screen.getByText("CHEBI:28262"), screen.getByRole("link", { name: /ChEBI/ }).parentElement?.parentElement]) {
+      expect(rows.contains(kept as HTMLElement)).toBe(false)
+      expect(kept).toHaveClass("shrink-0")
+    }
+  })
+})
+
 describe("TermPanel with the rows of the caller", () => {
   const rows = <TermPanelRow name="From cell line">MCF-7</TermPanelRow>
 

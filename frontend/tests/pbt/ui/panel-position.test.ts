@@ -1,7 +1,7 @@
 import { fc, test } from "@fast-check/vitest"
 import { describe, expect, it } from "vitest"
 
-import { PANEL_GAP, panelPositionIn } from "~/ui/panel-position"
+import { PANEL_EDGE, PANEL_GAP, panelPositionIn } from "~/ui/panel-position"
 
 type Scene = {
   box: { top: number; bottom: number; left: number; right: number; width: number }
@@ -35,6 +35,9 @@ const scene: fc.Arbitrary<Scene> = fc
   }))
 
 const positionOf = (s: Scene) => panelPositionIn(s.box, s.viewport, s.panelHeight, { align: s.align, matchWidth: s.matchWidth })
+
+/** The position of a panel that must fit the room on its side. */
+const fittedOf = (s: Scene) => panelPositionIn(s.box, s.viewport, s.panelHeight, { align: s.align, matchWidth: s.matchWidth, fit: true })
 
 describe("panelPositionIn", () => {
   test.prop([scene])("opens under the control unless the panel does not fit there and there is more room above", (s) => {
@@ -116,5 +119,47 @@ describe("panelPositionIn", () => {
     const box = { top: 386, bottom: 414, left: 40, right: 200, width: 160 }
     expect(viewport.height - box.bottom).toBe(box.top)
     expect(panelPositionIn(box, viewport, box.top, options)).toMatchObject({ top: box.bottom + PANEL_GAP })
+  })
+
+  test.prop([scene])("gives a height limit only to a panel that must fit, and puts that panel where a panel without the limit goes", (s) => {
+    const { maxHeight, ...place } = fittedOf(s)
+    expect(positionOf(s)).not.toHaveProperty("maxHeight")
+    expect(place).toEqual(positionOf(s))
+    expect(maxHeight).toBeGreaterThanOrEqual(0)
+  })
+
+  test.prop([scene])("limits a panel that must fit to the room on its side, less the gap to the control and the margin to the edge of the viewport", (s) => {
+    const position = fittedOf(s)
+    const room = "top" in position ? s.viewport.height - s.box.bottom : s.box.top
+    expect(position.maxHeight).toBe(Math.max(0, room - PANEL_GAP - PANEL_EDGE))
+  })
+
+  test.prop([scene])("keeps a panel that must fit inside the viewport, with the margin, whatever height its content has", (s) => {
+    const position = fittedOf(s)
+    const height = Math.min(s.panelHeight, position.maxHeight ?? Number.POSITIVE_INFINITY)
+    if ("top" in position) {
+      // Without any room under the control, the panel has no height and stays at its control.
+      expect(position.top + height).toBeLessThanOrEqual(Math.max(s.viewport.height - PANEL_EDGE, position.top))
+    } else {
+      const bottomEdge = s.viewport.height - position.bottom
+      expect(bottomEdge - height).toBeGreaterThanOrEqual(Math.min(PANEL_EDGE, bottomEdge))
+    }
+  })
+
+  it("limits a panel that is taller than the room under its control and than the room over it, on the side with more room", () => {
+    // A term panel of 541px for a control in the middle of a window of 900px: 433px under the control and 428px over it.
+    const middle = { top: 428, bottom: 467, left: 899, right: 1176, width: 277 }
+    const tall = { width: 1440, height: 900 }
+    expect(panelPositionIn(middle, tall, 541, { ...options, fit: true })).toEqual({ left: 899, top: 471, maxHeight: 421 })
+    // In a window of 700px, the room over the control is larger.
+    const low = { width: 1440, height: 700 }
+    expect(panelPositionIn(middle, low, 541, { ...options, fit: true })).toEqual({ left: 899, bottom: 276, maxHeight: 416 })
+  })
+
+  it("does not limit a panel that fits below the room of its side", () => {
+    const box = { top: 100, bottom: 120, left: 40, right: 200, width: 160 }
+    const position = panelPositionIn(box, viewport, 200, { ...options, fit: true })
+    expect(position).toEqual({ left: 40, top: 124, maxHeight: 668 })
+    expect(position.maxHeight).toBeGreaterThan(200)
   })
 })

@@ -6,7 +6,7 @@ export type Clause = { field: string; value?: string; from?: string; to?: string
 
 type Element = { value: string; label: string; clauses: Clause[]; count: number }
 
-type TermElement = Element & { countExact: number; countSelected: number; hasChildren: boolean; parents: string[] }
+type TermElement = Element & { relatedCount: number; countExact: number; countSelected: number; hasChildren: boolean; parents: string[] }
 
 export type Distribution = { q: string | null; populationQ: string | null; total: number; elements: TermElement[]; withoutTerm: number | null; withoutTermClauses: Clause[] }
 
@@ -31,13 +31,17 @@ export type Trend = {
   series: { value: string; label: string; points: TrendPoint[] }[]
 }
 
-export type Term = { field: string; termId: string; label: string | null; count: number }
+export type Term = { field: string; termId: string; label: string | null; count: number; relatedCount: number; clauses: Clause[] }
 
 export type Project = { identifier: string; biosampleCount: number; clauses: Clause[] }
+
+/** A related term field: a field of the condition that gives terms of its target field from the annotations of its source field. */
+export type RelatedField = { name: string; sourceField: string; targetField: string }
 
 export type Dataset = {
   targetAssays: string[]
   fields: { name: string }[]
+  dslFields: { name: string; kind: string; sourceField: string | null; targetField: string | null }[]
   totals: { biosample: number }
   organisms: { identifier: string; name: string; biosampleCount: number }[]
 }
@@ -105,8 +109,24 @@ export const trend = (
     yearTo: options.yearTo,
   })
 
-export const terms = async (request: APIRequestContext, field: string, text: string): Promise<Term[]> =>
-  (await get<{ terms: Term[] }>(request, "/api/terms", { field, query: text, facetSelfExclude: true, limit: 30 })).terms
+export const terms = async (request: APIRequestContext, field: string, text: string, related?: string): Promise<Term[]> =>
+  (await get<{ terms: Term[] }>(request, "/api/terms", { field, query: text, facetSelfExclude: true, limit: 30, related })).terms
+
+/** The related term fields of the dataset, in the order of the dataset. */
+export const relatedFields = (data: Dataset): RelatedField[] =>
+  data.dslFields.flatMap((field) => (field.kind === "related_term" && field.sourceField && field.targetField ? [{ name: field.name, sourceField: field.sourceField, targetField: field.targetField }] : []))
+
+/**
+ * A distribution whose elements also count what they match through a related term field, as the condition panel
+ * requests it for the count beside a switch. Without `elements`, the api chooses the most frequent terms.
+ */
+export const relatedDistribution = (
+  request: APIRequestContext,
+  field: string,
+  related: string,
+  options: { q?: string | null; elements?: string[] } = {},
+): Promise<Distribution> =>
+  get(request, "/api/distribution", { field, q: options.q, unit: "biosample", facetSelfExclude: true, limit: 10, elements: options.elements?.join(","), related })
 
 /** The share of the dataset's BioSamples that an organism needs to be listed in the condition panel (`ORGANISM_MIN_SHARE` of the panel). */
 const ORGANISM_MIN_SHARE = 0.01
@@ -167,7 +187,9 @@ export const smallProjects = async (request: APIRequestContext): Promise<Project
   return (await pageOf(low)).filter((project) => project.biosampleCount >= 2 && project.biosampleCount <= 20)
 }
 
-type EntryItem = { identifier: string; title: string | null; bioprojects: string[] }
+type RelatedTerm = { field: string; termId: string; label: string | null; sourceTermId: string; sourceLabel: string | null }
+
+type EntryItem = { identifier: string; title: string | null; bioprojects: string[]; relatedTerms: (RelatedTerm & { satisfiedClauses: Clause[] })[] }
 
 type EntryList = { pagination: { page: number; perPage: number; total: number }; items: EntryItem[] }
 
@@ -180,6 +202,7 @@ type Entry = {
   title: string | null
   organism: { name: string } | null
   annotations: { field: string; termId: string | null; label: string | null; evidence: unknown[] }[]
+  relatedTerms: (RelatedTerm & { clauses: Clause[] })[]
 }
 
 export const entry = (request: APIRequestContext, accession: string): Promise<Entry> => get(request, `/api/entries/biosample/${accession}`)

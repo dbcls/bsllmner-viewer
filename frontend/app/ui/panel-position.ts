@@ -8,14 +8,20 @@ type PanelAlign = "left" | "right"
 
 /**
  * Where an open panel sits, fixed to the viewport so that no clipping box hides it: under its control, or over it when
- * there is more room above.
+ * there is more room above. `maxHeight` is the room on that side, for a panel that must fit in it.
  */
-export type PanelPosition = ({ left: number } | { right: number }) & ({ top: number } | { bottom: number }) & { minWidth?: number }
+export type PanelPosition = ({ left: number } | { right: number }) & ({ top: number } | { bottom: number }) & { minWidth?: number; maxHeight?: number }
 
 export type PanelOptions = {
   align: PanelAlign
   /** The panel is at least as wide as its control. */
   matchWidth: boolean
+  /**
+   * The panel is never taller than the room on its side of the control, so that no part of the panel leaves the
+   * viewport, where a fixed panel cannot be scrolled to. A panel with more content scrolls its part that is marked
+   * `data-panel-scroll`.
+   */
+  fit?: boolean
 }
 
 type Box = Pick<DOMRect, "top" | "bottom" | "left" | "right" | "width">
@@ -25,17 +31,21 @@ type Viewport = { width: number; height: number }
 /** The space between a control and its panel. */
 export const PANEL_GAP = 4
 
+/** The space that a panel that fits the viewport keeps from the edge of the viewport. */
+export const PANEL_EDGE = 8
+
 /**
  * The position of a panel of the given height for a control at `box`: under the control, unless the panel does not fit
  * under it and there is more room above. With equal room, the panel goes under. A panel aligned to the left edge of
  * its control that would cross the right edge of the viewport is aligned to the right edge of the control instead,
- * when it fits there. A width of 0 means that the width is not known yet.
+ * when it fits there. A width of 0 means that the width is not known yet. With `fit`, `panelHeight` is the height that
+ * the panel has without a limit, and the position limits the height to the room on the side of the panel.
  */
 export const panelPositionIn = (
   box: Box,
   viewport: Viewport,
   panelHeight: number,
-  { align, matchWidth }: PanelOptions,
+  { align, matchWidth, fit = false }: PanelOptions,
   panelWidth = 0,
 ): PanelPosition => {
   const below = viewport.height - box.bottom
@@ -43,8 +53,19 @@ export const panelPositionIn = (
   const crossesRight = box.left + panelWidth > viewport.width && box.right - panelWidth >= 0
   const horizontal = align === "left" && !crossesRight ? { left: box.left } : { right: viewport.width - box.right }
   const width = matchWidth ? { minWidth: box.width } : {}
-  const vertical = panelHeight + PANEL_GAP > below && above > below ? { bottom: viewport.height - box.top + PANEL_GAP } : { top: box.bottom + PANEL_GAP }
-  return { ...horizontal, ...width, ...vertical }
+  const over = panelHeight + PANEL_GAP > below && above > below
+  const vertical = over ? { bottom: viewport.height - box.top + PANEL_GAP } : { top: box.bottom + PANEL_GAP }
+  const height = fit ? { maxHeight: Math.max(0, (over ? above : below) - PANEL_GAP - PANEL_EDGE) } : {}
+  return { ...horizontal, ...width, ...vertical, ...height }
+}
+
+/**
+ * The height that a panel has without the limit of `fit`: the part of the panel that is marked `data-panel-scroll`
+ * counts with all of its content, also the content that it scrolls out of view.
+ */
+const unlimitedHeight = (panel: HTMLElement): number => {
+  const scroller = panel.querySelector<HTMLElement>("[data-panel-scroll]")
+  return panel.offsetHeight + (scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0)
 }
 
 /**
@@ -73,7 +94,8 @@ export const useAnchoredPosition = (
   const measure = useCallback(() => {
     if (!anchorRef.current) return
     const panel = panelRef.current
-    setPosition(panelPosition(anchorRef.current, panel?.offsetHeight ?? 0, place, measureWidth ? (panel?.offsetWidth ?? 0) : 0))
+    const height = panel ? (place.fit ? unlimitedHeight(panel) : panel.offsetHeight) : 0
+    setPosition(panelPosition(anchorRef.current, height, place, measureWidth ? (panel?.offsetWidth ?? 0) : 0))
   }, [anchorRef, panelRef, place, measureWidth])
 
   useLayoutEffect(() => {

@@ -11,8 +11,11 @@ export const HOVER_OPEN_MS = 300
 /** How long a panel opened by hovering stays after the pointer leaves, so that the pointer can move into the panel. */
 export const HOVER_CLOSE_MS = 200
 
-/** The panel starts at the left edge of its trigger, or ends at its right edge when it would leave the viewport. */
-const PANEL_PLACE = { align: "left", matchWidth: false } as const
+/**
+ * The panel starts at the left edge of its trigger, or ends at its right edge when it would leave the viewport. The
+ * panel is never taller than the room on its side of the trigger.
+ */
+const PANEL_PLACE = { align: "left", matchWidth: false, fit: true } as const
 
 const FOCUSABLE = "a[href], button:not([disabled])"
 
@@ -73,8 +76,10 @@ type PanelProps = {
 
 /**
  * The panel of a popover, fixed to the viewport so that no clipping box hides it, under its anchor or over it when there
- * is more room above. Its content is drawn only while it is open, so that what the content asks the api for is asked
- * for only when the panel opens. Escape and a click outside the anchor and the panel close it.
+ * is more room above. The panel lays its content out in a column and is never taller than the room on its side, so the
+ * content marks the part that scrolls when the room is too small (`data-panel-scroll`), and its other parts stay in
+ * view. Its content is drawn only while it is open, so that what the content asks the api for is asked for only when
+ * the panel opens. Escape and a click outside the anchor and the panel close it.
  */
 const Panel = ({ state, anchor, label, id, onClose, onKeyDown, focusOnPin = false, panelRef, children }: PanelProps) => {
   const { open, pinned } = state
@@ -131,7 +136,7 @@ const Panel = ({ state, anchor, label, id, onClose, onKeyDown, focusOnPin = fals
         onKeyDown={onKeyDown}
         onMouseEnter={state.enterPanel}
         onMouseLeave={state.leave}
-        className="fixed z-popover w-90 rounded-card border border-border-soft bg-surface px-4 py-3.5 shadow-modal outline-none"
+        className="fixed z-popover flex w-90 flex-col rounded-card border border-border-soft bg-surface px-4 py-3.5 shadow-modal outline-none"
       >
         {children}
       </div>,

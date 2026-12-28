@@ -34,7 +34,7 @@ export const pageRangeText = (total: number, page = 1, perPage = TABLE_PER_PAGE)
   return `${formatCount(from)}–${formatCount(Math.min(page * perPage, total))} / ${formatCount(total)}`
 }
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const paramOf = (page: Page, name: string): string | null => new URL(page.url()).searchParams.get(name)
 

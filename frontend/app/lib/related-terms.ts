@@ -94,12 +94,12 @@ const CELL_ONTOLOGY = "Cell Ontology, through TogoID"
 const MONDO = "Mondo, through TogoID"
 
 /**
- * What each related term field of the current dataset means: what the annotation term (`source`) is to the related
- * term, and the database that states the relation. The api names the source field and the target field of a related
- * term field, and does not describe its meaning. A related term field that is not listed here is shown without these
- * two lines.
+ * What each related term field of the build package means: what the annotation term (`source`) is to the related term,
+ * and the database that states the relation. The api names the source field and the target field of a related term
+ * field, and does not describe its meaning. A related term field that is not listed here is shown without these two
+ * lines.
  */
-const RELATED_FIELD_MEANINGS: Record<string, { relation: (source: string) => string; source: string }> = {
+export const RELATED_FIELD_MEANINGS: Record<string, { relation: (source: string) => string; source: string }> = {
   disease_from_cell_line: { relation: (source) => `${source} is a model of this disease`, source: CELLOSAURUS },
   tissue_from_cell_line_origin: { relation: (source) => `${source} was derived from this tissue`, source: CELLOSAURUS },
   tissue_from_cell_line_disease: { relation: (source) => `The disease of ${source} is observed in this tissue`, source: CELLOSAURUS },

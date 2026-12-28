@@ -70,8 +70,9 @@ test.describe("distribution", () => {
     for (const element of gone) {
       await expect(bar(page, element.label)).toContainText(formatCount(element.count))
     }
-    await expect(page.getByRole("switch")).toHaveCount(1)
-    await expect(page.getByRole("switch", { name: "Term IDs" })).toHaveCount(1)
+    const view = page.getByRole("main")
+    await expect(view.getByRole("switch")).toHaveCount(1)
+    await expect(view.getByRole("switch", { name: "Term IDs" })).toHaveCount(1)
   })
 
   test("the last row of a card counts the BioSamples of its population without a term of the field, and narrows the condition to them", async ({ page, request }) => {

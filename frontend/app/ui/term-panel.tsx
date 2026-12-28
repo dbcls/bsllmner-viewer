@@ -40,7 +40,8 @@ export const TermPanelRow = ({ name, children }: { name: string; children: React
 /**
  * The details of a term in a popover: the label, the ID, the rows that the caller gives, the synonyms, and the parent
  * terms, with a link to the page of the term on the site of its ontology, named after the ontology, and an action. A row
- * without values, a link without a URL, and a last line without a link or an action are omitted.
+ * without values, a link without a URL, and a last line without a link or an action are omitted. In a panel that is
+ * too low for all rows, the rows scroll, and the label, the ID, and the last line stay in view.
  */
 export const TermPanel = ({ label, termId, details, action, children, brief = false }: TermPanelProps) => {
   const link = details?.url && details.ontologyName ? <ExternalLink href={details.url}>{details.ontologyName}</ExternalLink> : null
@@ -49,31 +50,33 @@ export const TermPanel = ({ label, termId, details, action, children, brief = fa
   const parents = !brief && details ? details.parents : []
   return (
     <>
-      <div className="text-fs-body font-semibold text-ink">{label}</div>
-      <div className="mt-0.5 mb-2 font-mono text-fs-label text-ink-soft">{termId}</div>
-      {children}
-      {(loading || synonyms.length > 0 || parents.length > 0) && (
-        // A rule parts the rows of the caller from the rows of the term.
-        <div aria-hidden={loading || undefined} className={cn(Boolean(children) && "mt-1.5 border-t border-brand-soft pt-1.5")}>
-          {loading ? (
-            <>
-              <TermPanelRow name="Synonyms">
-                <Skeleton className="w-48" />
-              </TermPanelRow>
-              <TermPanelRow name="Parent terms">
-                <Skeleton className="w-32" />
-              </TermPanelRow>
-            </>
-          ) : (
-            <>
-              {synonyms.length > 0 && <TermPanelRow name="Synonyms">{synonyms.join(", ")}</TermPanelRow>}
-              {parents.length > 0 && <TermPanelRow name="Parent terms">{parents.join(", ")}</TermPanelRow>}
-            </>
-          )}
-        </div>
-      )}
+      <div className="shrink-0 text-fs-body font-semibold text-ink">{label}</div>
+      <div className="mt-0.5 mb-2 shrink-0 font-mono text-fs-label text-ink-soft">{termId}</div>
+      <div data-panel-scroll className="min-h-0 overflow-y-auto">
+        {children}
+        {(loading || synonyms.length > 0 || parents.length > 0) && (
+          // A rule parts the rows of the caller from the rows of the term.
+          <div aria-hidden={loading || undefined} className={cn(Boolean(children) && "mt-1.5 border-t border-brand-soft pt-1.5")}>
+            {loading ? (
+              <>
+                <TermPanelRow name="Synonyms">
+                  <Skeleton className="w-48" />
+                </TermPanelRow>
+                <TermPanelRow name="Parent terms">
+                  <Skeleton className="w-32" />
+                </TermPanelRow>
+              </>
+            ) : (
+              <>
+                {synonyms.length > 0 && <TermPanelRow name="Synonyms">{synonyms.join(", ")}</TermPanelRow>}
+                {parents.length > 0 && <TermPanelRow name="Parent terms">{parents.join(", ")}</TermPanelRow>}
+              </>
+            )}
+          </div>
+        )}
+      </div>
       {(link || action) && (
-        <div className="mt-2 flex items-center justify-between gap-4 border-t border-border-soft pt-2.5 text-fs-body-sm">
+        <div className="mt-2 flex shrink-0 items-center justify-between gap-4 border-t border-border-soft pt-2.5 text-fs-body-sm">
           <span>{link}</span>
           {action}
         </div>

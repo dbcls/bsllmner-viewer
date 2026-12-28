@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Modal, MODAL_OPEN_EVENT } from "~/ui/modal"
+import { PANEL_EDGE, PANEL_GAP } from "~/ui/panel-position"
 import { HOVER_CLOSE_MS, HOVER_OPEN_MS, HoverPopover, Popover } from "~/ui/popover"
 
 const renderPopover = (links = ["OLS", "Show BioSamples with this term"]) =>
@@ -42,6 +43,15 @@ describe("Popover", () => {
     expect(trigger()).toHaveAttribute("aria-expanded", "true")
     expect(trigger()).toHaveAttribute("aria-controls", panel.id)
     expect(link("OLS")).toHaveFocus()
+  })
+
+  it("limits the height of its panel to the room under the button, and lays the content out in a column whose marked part scrolls", async () => {
+    renderPopover()
+    await userEvent.click(trigger())
+    const panel = screen.getByRole("dialog", { name: "dimethyl sulfoxide" })
+    // jsdom draws nothing, so the button is at the top of the window, and the whole height of the window is under it.
+    expect(panel.style.maxHeight).toBe(`${window.innerHeight - PANEL_GAP - PANEL_EDGE}px`)
+    expect(panel).toHaveClass("flex", "flex-col")
   })
 
   it("opens from the keyboard with Enter and closes with Escape, giving the focus back to the button", async () => {
