@@ -167,6 +167,8 @@ export type DistributionParams = {
   selfExclusion: boolean
   elements?: string
   limit?: number
+  /** The related term fields whose clauses every element has, by name and joined with commas. */
+  related?: string
 }
 
 /** The query string parameters of the request that a distribution makes. */
@@ -178,6 +180,7 @@ export const distributionQuery = (params: DistributionParams) =>
     facetSelfExclude: params.selfExclusion,
     elements: params.elements,
     limit: params.limit,
+    related: params.related,
   })
 
 export const useDistribution = (params: DistributionParams, enabled = true) =>

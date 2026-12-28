@@ -1,7 +1,7 @@
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
-import { clauseLabel, clausesOfField, conditionGroups, describeAst, keywordLabel, leafToClause, leaves } from "~/features/workspace/ast"
+import { clauseLabel, clausesOfField, conditionGroups, describeAst, keywordLabel, leafToClause, leaves, relatedClausesOf } from "~/features/workspace/ast"
 import type { AstNode, Clause } from "~/lib/api/types"
 
 const leaf = (field: string, value: string): AstNode => ({ field, op: "eq", value })
@@ -32,7 +32,7 @@ describe("conditionGroups", () => {
 
   it("treats a single selected clause as its own group", () => {
     expect(conditionGroups(leaf("tissue", "T"), [{ field: "tissue", value: "T" }], "")).toEqual([
-      { kind: "clauses", field: "tissue", clauses: [{ field: "tissue", value: "T" }] },
+      { kind: "clauses", field: "tissue", clauses: [{ field: "tissue", value: "T" }], related: [] },
     ])
     expect(conditionGroups(null, [], "")).toEqual([])
   })
@@ -47,7 +47,7 @@ describe("conditionGroups", () => {
     const ast: AstNode = { op: "AND", rules: [leaf("disease", "A"), keyword("cell line", true), keyword("hypoxia organoid")] }
     expect(conditionGroups(ast, [{ field: "disease", value: "A" }], 'hypoxia organoid "cell line"')).toEqual([
       { kind: "keyword", text: 'hypoxia organoid "cell line"' },
-      { kind: "clauses", field: "disease", clauses: [{ field: "disease", value: "A" }] },
+      { kind: "clauses", field: "disease", clauses: [{ field: "disease", value: "A" }], related: [] },
     ])
     expect(conditionGroups(keyword("hypoxia"), [], "hypoxia")).toEqual([{ kind: "keyword", text: "hypoxia" }])
   })
@@ -60,8 +60,87 @@ describe("conditionGroups", () => {
   })
 })
 
+describe("conditionGroups with related term fields", () => {
+  const targets = { disease_from_cell_line: "disease", tissue_from_cell_line_origin: "tissue", tissue_from_cell_type: "tissue" }
+
+  it("puts a related term clause in the row of its target field, beside the clause of the same term", () => {
+    const or: AstNode = { op: "OR", rules: [leaf("disease", "A"), leaf("disease", "B"), leaf("disease_from_cell_line", "A")] }
+    const ast: AstNode = { op: "AND", rules: [or, leaf("library_strategy", "RNA-Seq")] }
+    expect(conditionGroups(ast, allClauses(ast), "", targets)).toEqual([
+      {
+        kind: "clauses",
+        field: "disease",
+        clauses: [{ field: "disease", value: "A" }, { field: "disease", value: "B" }],
+        related: [{ field: "disease_from_cell_line", value: "A" }],
+      },
+      { kind: "clauses", field: "library_strategy", clauses: [{ field: "library_strategy", value: "RNA-Seq" }], related: [] },
+    ])
+  })
+
+  it("keeps the related term clauses of several fields and several terms of one row", () => {
+    const or: AstNode = {
+      op: "OR",
+      rules: [leaf("tissue_from_cell_type", "B"), leaf("tissue", "A"), leaf("tissue_from_cell_line_origin", "A"), leaf("tissue", "B"), leaf("tissue_from_cell_type", "A")],
+    }
+    const [group] = conditionGroups(or, allClauses(or), "", targets)
+    expect(group).toMatchObject({ kind: "clauses", field: "tissue", clauses: [{ field: "tissue", value: "A" }, { field: "tissue", value: "B" }] })
+    const related = group?.kind === "clauses" ? group.related : []
+    expect(relatedClausesOf({ field: "tissue", value: "A" }, related, targets)).toEqual([
+      { field: "tissue_from_cell_line_origin", value: "A" },
+      { field: "tissue_from_cell_type", value: "A" },
+    ])
+    expect(relatedClausesOf({ field: "tissue", value: "B" }, related, targets)).toEqual([{ field: "tissue_from_cell_type", value: "B" }])
+  })
+
+  it("shows a related term clause without the clause of the same term on its target field as an expression", () => {
+    const alone = leaf("disease_from_cell_line", "A")
+    expect(conditionGroups(alone, allClauses(alone), "", targets)).toEqual([{ kind: "expression", node: alone }])
+    const otherTerm: AstNode = { op: "OR", rules: [leaf("disease", "B"), leaf("disease_from_cell_line", "A")] }
+    expect(conditionGroups(otherTerm, allClauses(otherTerm), "", targets)).toEqual([{ kind: "expression", node: otherTerm }])
+    const otherField: AstNode = { op: "OR", rules: [leaf("tissue", "A"), leaf("disease_from_cell_line", "A")] }
+    expect(conditionGroups(otherField, allClauses(otherField), "", targets)).toEqual([{ kind: "expression", node: otherField }])
+    const noTerm: AstNode = { op: "OR", rules: [leaf("disease", "no_term"), leaf("disease_from_cell_line", "A")] }
+    expect(conditionGroups(noTerm, allClauses(noTerm), "", targets)).toEqual([{ kind: "expression", node: noTerm }])
+  })
+
+  it("shows a row with a related term clause as an expression unless all its clauses are selected", () => {
+    const or: AstNode = { op: "OR", rules: [leaf("disease", "A"), leaf("disease_from_cell_line", "A")] }
+    expect(conditionGroups(or, [{ field: "disease", value: "A" }], "", targets)).toEqual([{ kind: "expression", node: or }])
+  })
+
+  it("reads a related term field as any other field before the dataset names the related term fields", () => {
+    const or: AstNode = { op: "OR", rules: [leaf("disease", "A"), leaf("disease_from_cell_line", "A")] }
+    expect(conditionGroups(or, allClauses(or), "")).toEqual([{ kind: "expression", node: or }])
+  })
+})
+
+describe("relatedClausesOf", () => {
+  const targets = { disease_from_cell_line: "disease", tissue_from_disease: "tissue" }
+  const clauses: Clause[] = [
+    { field: "disease", value: "A" },
+    { field: "disease_from_cell_line", value: "A" },
+    { field: "disease_from_cell_line", value: "B" },
+    { field: "tissue_from_disease", value: "A" },
+    { field: "date_published", from: "2015-01-01", to: "2020-12-31" },
+  ]
+
+  it("lists the clauses on the related term fields of the field of a clause with the same term", () => {
+    expect(relatedClausesOf({ field: "disease", value: "A" }, clauses, targets)).toEqual([{ field: "disease_from_cell_line", value: "A" }])
+    expect(relatedClausesOf({ field: "tissue", value: "A" }, clauses, targets)).toEqual([{ field: "tissue_from_disease", value: "A" }])
+    expect(relatedClausesOf({ field: "disease", value: "C" }, clauses, targets)).toEqual([])
+  })
+
+  it("lists nothing for a clause without a value", () => {
+    expect(relatedClausesOf({ field: "date_published", from: "2015-01-01", to: "2020-12-31" }, clauses, { ...targets, x: "date_published" })).toEqual([])
+  })
+})
+
 describe("describeAst", () => {
   const labels = { "MONDO:1": "breast cancer", "CVCL:1": "MCF-7" }
+
+  it("names a related term field by its name in words", () => {
+    expect(describeAst(leaf("disease_from_cell_line", "MONDO:1"), labels)).toBe("Disease from cell line: breast cancer")
+  })
 
   it("names fields and terms by their labels", () => {
     expect(describeAst(leaf("disease", "MONDO:1"), labels)).toBe("Disease: breast cancer")

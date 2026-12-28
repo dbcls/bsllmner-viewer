@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { STATUS_ORDER, statusInfo } from "~/lib/labels"
-import { StatusGlyph, StatusPill } from "~/ui/status-glyph"
+import { StatusGlyph, StatusMark, StatusPill } from "~/ui/status-glyph"
 
 const TONE_TEXT = { brand: "text-brand", "brand-mid": "text-brand-mid", warn: "text-warn-fg", muted: "text-ink-soft", critical: "text-critical-fg" }
 
@@ -20,6 +20,26 @@ describe("StatusGlyph", () => {
     const { label, mark, tone } = statusInfo(status)
     render(<StatusGlyph mark={mark} tone={tone} label={label} />)
     expect(screen.getByRole("img", { name: label }).className).toContain(TONE_TEXT[tone])
+  })
+})
+
+describe("the mark of a related term", () => {
+  it("is two dots joined by a line, on the box of the status marks", () => {
+    render(<StatusGlyph mark="linked" tone="plain" label="Related term" />)
+    const mark = screen.getByRole("img", { name: "Related term" }).querySelector("svg")
+    expect(mark).toHaveAttribute("viewBox", "0 0 12 12")
+    expect(mark?.querySelectorAll("circle")).toHaveLength(2)
+    expect(mark?.querySelectorAll("path")).toHaveLength(1)
+  })
+
+  it("is hidden from assistive technology when it stands beside the text that it marks", () => {
+    const { container } = render(<StatusMark mark="linked" />)
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
+  })
+
+  it("has a pill with a border on a plain background, unlike the tinted pills of the statuses", () => {
+    render(<StatusPill mark="linked" tone="plain" label="Related term" size="sm" />)
+    expect(screen.getByText("Related term")).toHaveClass("border", "border-border-soft", "bg-surface-subtle")
   })
 })
 

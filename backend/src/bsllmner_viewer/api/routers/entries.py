@@ -12,7 +12,7 @@ from bsllmner_viewer.api.deps import PageParam, PerPageParam, QParam, StoreDep, 
 from bsllmner_viewer.api.problems import DSL_SLUGS, ApiError, error_responses
 from bsllmner_viewer.api.queries import entries as rq
 from bsllmner_viewer.api.queries.core import population
-from bsllmner_viewer.api.queries.dimensions import clauses_for, dimension
+from bsllmner_viewer.api.queries.dimensions import RelatedFields, clauses_for, dimension
 from bsllmner_viewer.api.queries.entries import organism_of
 from bsllmner_viewer.api.record_names import record_name
 from bsllmner_viewer.api.schemas import (
@@ -217,7 +217,14 @@ def get_entry(
         metadata=[items[index] for index in shown],
         annotations=annotations,
         related_terms=[
-            EntryRelatedTerm(**term.model_dump(), clauses=[Clause(field=term.field, value=term.term_id)])
+            EntryRelatedTerm(
+                **term.model_dump(),
+                clauses=clauses_for(
+                    dimension(store.field_set, store.field_set.targets[term.field]),
+                    term.term_id,
+                    RelatedFields(every=(term.field,)),
+                ),
+            )
             for term in related
         ],
         experiments=[

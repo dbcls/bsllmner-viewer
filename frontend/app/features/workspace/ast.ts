@@ -38,36 +38,49 @@ export const sameClause = (a: Clause, b: Clause): boolean =>
 /** The clauses of a field among the selected clauses. */
 export const clausesOfField = (selected: Clause[], field: string): Clause[] => selected.filter((clause) => clause.field === field)
 
+/**
+ * The clauses among `clauses` on the related term fields of the field of a clause, with the term of the clause: what the
+ * term also matches through. `targets` gives the target field of each related term field.
+ */
+export const relatedClausesOf = (clause: Clause, clauses: readonly Clause[], targets: Record<string, string>): Clause[] =>
+  clause.value === undefined ? [] : clauses.filter((other) => targets[other.field] === clause.field && other.value === clause.value)
+
 export type ConditionGroup =
   | { kind: "keyword"; text: string }
-  | { kind: "clauses"; field: string; clauses: Clause[] }
+  | { kind: "clauses"; field: string; clauses: Clause[]; related: Clause[] }
   | { kind: "expression"; node: AstNode }
 
 /**
  * Rows shown by the visual condition: the keywords in one row first, then one row per other top-level conjunct. A
  * conjunct is a row of chips only when its clauses are all selected, because a chip removes its clause by toggling it.
+ * `targets` gives the target field of each related term field. A clause on a related term field belongs to the chip of
+ * the same term on its target field (`related`), so a conjunct with a related term clause is a row of chips only when
+ * the conjunct also has that chip.
  */
-export const conditionGroups = (ast: AstNode | null, selected: Clause[], keyword: string): ConditionGroup[] => {
+export const conditionGroups = (ast: AstNode | null, selected: Clause[], keyword: string, targets: Record<string, string> = {}): ConditionGroup[] => {
   const keywordRow: ConditionGroup[] = keyword ? [{ kind: "keyword", text: keyword }] : []
-  return [...keywordRow, ...conjuncts(ast).filter((node) => !isKeyword(node)).map((node) => nonKeywordGroup(node, selected))]
+  return [...keywordRow, ...conjuncts(ast).filter((node) => !isKeyword(node)).map((node) => nonKeywordGroup(node, selected, targets))]
 }
 
-/** A top-level clause or a disjunction of clauses on one field, when all of them are selected, or any other expression. */
-const nonKeywordGroup = (node: AstNode, selected: Clause[]): ConditionGroup => {
+/**
+ * A top-level clause or a disjunction of clauses on one field, when all of them are selected, or any other expression.
+ * A clause on a related term field counts as a clause on its target field.
+ */
+const nonKeywordGroup = (node: AstNode, selected: Clause[], targets: Record<string, string>): ConditionGroup => {
   const expression: ConditionGroup = { kind: "expression", node }
-  const clauses = isLeaf(node) ? [leafToClause(node)] : sameFieldDisjunction(node)
-  const field = clauses?.[0]?.field
-  if (clauses === null || field === undefined) return expression
-  return clauses.every((clause) => selected.some((s) => sameClause(s, clause))) ? { kind: "clauses", field, clauses } : expression
+  const all = isLeaf(node) ? [leafToClause(node)] : disjunction(node)
+  if (all === null) return expression
+  const clauses = all.filter((clause) => !Object.hasOwn(targets, clause.field))
+  const related = all.filter((clause) => Object.hasOwn(targets, clause.field))
+  const field = clauses[0]?.field
+  if (field === undefined || !clauses.every((clause) => clause.field === field)) return expression
+  if (!related.every((other) => clauses.some((clause) => relatedClausesOf(clause, [other], targets).length > 0))) return expression
+  return all.every((clause) => selected.some((s) => sameClause(s, clause))) ? { kind: "clauses", field, clauses, related } : expression
 }
 
-/** The clauses of a disjunction of clauses on one field, or null for any other node. */
-const sameFieldDisjunction = (node: AstNode): Clause[] | null => {
-  if (!isBool(node) || node.op !== "OR" || !node.rules.every(isLeaf)) return null
-  const clauses = node.rules.filter(isLeaf).map(leafToClause)
-  const field = clauses[0]?.field
-  return clauses.every((clause) => clause.field === field) ? clauses : null
-}
+/** The clauses of a disjunction of clauses, or null for any other node. */
+const disjunction = (node: AstNode): Clause[] | null =>
+  isBool(node) && node.op === "OR" && node.rules.every(isLeaf) ? node.rules.filter(isLeaf).map(leafToClause) : null
 
 /** A readable rendering of a part of a condition, with field names and term labels in place of identifiers. */
 export const describeAst = (node: AstNode, labels: Record<string, string>, parentOp: string | null = null): string => {

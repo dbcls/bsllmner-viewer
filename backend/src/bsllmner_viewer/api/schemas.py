@@ -472,7 +472,13 @@ class EntryAnnotation(ApiModel):
 
 
 class EntryRelatedTerm(RelatedTerm):
-    clauses: list[Clause] = Field(description="The clause on the related term field and the related term")
+    clauses: list[Clause] = Field(
+        description=(
+            "The clause on the target field and the clause on the related term field, both with the related term. "
+            "The condition of the two clauses matches the BioSamples that have the term as an annotation or as a "
+            "related term of the related term field"
+        )
+    )
 
 
 class EntryExperiment(ApiModel):

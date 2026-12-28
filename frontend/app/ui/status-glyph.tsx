@@ -2,16 +2,17 @@ import type { ReactNode } from "react"
 
 import { cn } from "./cn"
 
-/** The shape of a status mark. */
-export type StatusMarkShape = "filled" | "half" | "empty" | "struck" | "dash" | "alert"
+/** The shape of a mark: one for each annotation status, and `linked` for a related term. */
+export type StatusMarkShape = "filled" | "half" | "empty" | "struck" | "dash" | "alert" | "linked"
 
-/** The color family of a status. */
-export type StatusToneName = "brand" | "brand-mid" | "warn" | "muted" | "critical"
+/** The color family of a status. `plain` is the family of a related term, which has no status. */
+export type StatusToneName = "brand" | "brand-mid" | "warn" | "muted" | "critical" | "plain"
 
 /**
  * The mark of each annotation status, drawn on one circle so that every mark has the same size whatever the font: filled
  * (exact match), half filled (selected by the LLM), empty (no candidate), struck through (rejected), a dash (not stated),
- * and an exclamation mark (extraction failed).
+ * and an exclamation mark (extraction failed). The mark of a related term is two dots joined by a line, because the term
+ * comes from another term. The mark of an annotation is one circle.
  */
 const MARKS: Record<StatusMarkShape, ReactNode> = {
   filled: <circle cx="6" cy="6" r="5" fill="currentColor" />,
@@ -35,10 +36,17 @@ const MARKS: Record<StatusMarkShape, ReactNode> = {
       <circle cx="6" cy="9.75" r="1" fill="currentColor" />
     </>
   ),
+  linked: (
+    <>
+      <circle cx="2.75" cy="9.25" r="2.25" fill="currentColor" />
+      <circle cx="9.25" cy="2.75" r="2.25" fill="currentColor" />
+      <path d="M4 8 8 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
 }
 
-/** The status mark at 0.9em of the text around it. */
-const StatusMark = ({ mark }: { mark: StatusMarkShape }) => (
+/** The mark at 0.9em of the text around it, hidden from assistive technology: the text beside the mark says what it marks. */
+export const StatusMark = ({ mark }: { mark: StatusMarkShape }) => (
   <svg viewBox="0 0 12 12" aria-hidden="true" className="inline-block size-[0.9em] shrink-0 align-[-0.1em]">
     {MARKS[mark]}
   </svg>
@@ -58,6 +66,7 @@ const colorClass: Record<StatusToneName, string> = {
   warn: "text-warn-fg",
   muted: "text-ink-soft",
   critical: "text-critical-fg",
+  plain: "text-ink-soft",
 }
 
 /** The mark of an annotation status, colored by its tone and named for assistive technology. */
@@ -73,6 +82,7 @@ const pillClass: Record<StatusToneName, string> = {
   warn: "bg-warn-bg text-warn-fg",
   muted: "bg-brand-soft text-ink-soft",
   critical: "bg-critical-bg text-critical-fg",
+  plain: "border border-border-soft bg-surface-subtle text-ink-mid",
 }
 
 type StatusPillProps = Omit<StatusGlyphProps, "size"> & {

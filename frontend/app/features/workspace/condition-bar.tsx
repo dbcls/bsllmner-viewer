@@ -5,9 +5,10 @@ import { failureMessage, isInvalidCondition, loadFailureProps } from "~/lib/api/
 import { parsedConditionOptions, queryFailed, useDataset, useDistribution, useEntries, useProjects } from "~/lib/api/queries"
 import { formatCount } from "~/lib/format"
 import { NO_TERM, unitLabel } from "~/lib/labels"
-import { ACTION_ICON, busyClass, Button, Chip, cn, CopyButton, ErrorNotice, LinkButton, Segmented, Skeleton, TextArea } from "~/ui"
+import { type RelatedField, relatedFields, relatedMarkText, relatedTargets } from "~/lib/related-terms"
+import { ACTION_ICON, busyClass, Button, Chip, cn, CopyButton, ErrorNotice, LinkButton, Segmented, Skeleton, StatusMark, TextArea } from "~/ui"
 
-import { clauseLabel, type ConditionGroup, conditionGroups, describeAst, groupLabel } from "./ast"
+import { clauseLabel, type ConditionGroup, conditionGroups, describeAst, groupLabel, relatedClausesOf } from "./ast"
 import { TermIdHover } from "./term-id-hover"
 import type { Condition } from "./use-condition"
 
@@ -77,53 +78,75 @@ type TreeProps = {
   condition: Condition
   /** The fields whose values are ontology terms. The chip of a term shows the term ID after the label. */
   termFields: ReadonlySet<string>
+  /** The related term fields of the dataset. The chip of a term names those that the condition has for the term. */
+  related: RelatedField[]
 }
+
+/**
+ * The mark on the chip of a term that the condition also matches through related term fields. The condition panel has
+ * the switches that turn these fields on and off.
+ */
+const RelatedMark = ({ fields }: { fields: RelatedField[] }) => (
+  <span className="ml-1.5 inline-flex items-center gap-1 rounded-badge border border-brand-light px-1 text-fs-micro font-normal text-ink-mid">
+    <StatusMark mark="linked" />
+    {relatedMarkText(fields)}
+  </span>
+)
 
 /** The values of a row of the condition, as high as the first line of the rail (h-7), whose AND badge is at its middle (top-3.5). */
 const ROW_VALUES = "inline-flex min-h-7 max-w-full items-center border border-transparent px-1"
 
-const Tree = ({ groups, condition, termFields }: TreeProps) => (
-  <div className="flex flex-col gap-1">
-    {groups.map((group, index) =>
-      group.kind === "keyword" ? (
-        <Row key="keyword" index={index} count={groups.length} label="Keyword">
-          <span className={ROW_VALUES}>
-            <Chip name={group.text} onRemove={() => void condition.setKeyword("")}>
-              {group.text}
-            </Chip>
-          </span>
-        </Row>
-      ) : group.kind === "clauses" ? (
-        <Row key={group.field} index={index} count={groups.length} label={groupLabel(group.field)}>
-          <span className={cn(ROW_VALUES, "flex-wrap gap-1")}>
-            {group.clauses.map((clause, clauseIndex) => (
-              <Fragment key={`${clause.field}:${clause.value ?? clause.from}`}>
-                {clauseIndex > 0 && <span className="px-0.5 text-fs-badge leading-none font-bold tracking-widest text-brand">OR</span>}
-                <Chip name={clauseLabel(clause, condition.labels)} onRemove={() => void condition.remove([clause])}>
-                  {clauseLabel(clause, condition.labels)}
-                  {termFields.has(clause.field) && clause.value && clause.value !== NO_TERM && (
-                    <>
-                      {" "}
-                      <TermIdHover termId={clause.value} label={clauseLabel(clause, condition.labels)} onTint />
-                    </>
-                  )}
-                </Chip>
-              </Fragment>
-            ))}
-          </span>
-        </Row>
-      ) : (
-        <Row key={`expression-${index}`} index={index} count={groups.length} label="Expression">
-          <span className={ROW_VALUES}>
-            <Chip kind="soft">
-              {describeAst(group.node, condition.labels)}
-            </Chip>
-          </span>
-        </Row>
-      ),
-    )}
-  </div>
-)
+const Tree = ({ groups, condition, termFields, related }: TreeProps) => {
+  const targets = relatedTargets(related)
+  return (
+    <div className="flex flex-col gap-1">
+      {groups.map((group, index) =>
+        group.kind === "keyword" ? (
+          <Row key="keyword" index={index} count={groups.length} label="Keyword">
+            <span className={ROW_VALUES}>
+              <Chip name={group.text} onRemove={() => void condition.setKeyword("")}>
+                {group.text}
+              </Chip>
+            </span>
+          </Row>
+        ) : group.kind === "clauses" ? (
+          <Row key={group.field} index={index} count={groups.length} label={groupLabel(group.field)}>
+            <span className={cn(ROW_VALUES, "flex-wrap gap-1")}>
+              {group.clauses.map((clause, clauseIndex) => {
+              // The clauses on related term fields with the term of the chip belong to the chip, and leave with it.
+                const on = relatedClausesOf(clause, group.related, targets)
+                const onFields = related.filter((field) => on.some((other) => other.field === field.name))
+                return (
+                  <Fragment key={`${clause.field}:${clause.value ?? clause.from}`}>
+                    {clauseIndex > 0 && <span className="px-0.5 text-fs-badge leading-none font-bold tracking-widest text-brand">OR</span>}
+                    <Chip name={clauseLabel(clause, condition.labels)} onRemove={() => void condition.remove([clause, ...on])}>
+                      {clauseLabel(clause, condition.labels)}
+                      {termFields.has(clause.field) && clause.value && clause.value !== NO_TERM && (
+                        <>
+                          {" "}
+                          <TermIdHover termId={clause.value} label={clauseLabel(clause, condition.labels)} onTint />
+                        </>
+                      )}
+                      {onFields.length > 0 && <RelatedMark fields={onFields} />}
+                    </Chip>
+                  </Fragment>
+                )
+              })}
+            </span>
+          </Row>
+        ) : (
+          <Row key={`expression-${index}`} index={index} count={groups.length} label="Expression">
+            <span className={ROW_VALUES}>
+              <Chip kind="soft">
+                {describeAst(group.node, condition.labels)}
+              </Chip>
+            </span>
+          </Row>
+        ),
+      )}
+    </div>
+  )
+}
 
 /** Undefined while the count loads, and null when the count is unavailable. */
 type Count = number | null | undefined
@@ -174,11 +197,12 @@ const TotalCount = ({ count, unit }: { count: Count; unit: string }) => (
  * cannot continue: at the start, or after white space or a character that a word cannot have. A single quote inside a
  * word, as in `Alzheimer's`, is part of the word. A single-quoted phrase closes only at a quote that white space, `)`,
  * or the end follows, so `'Alzheimer's disease'` is one phrase, and a quote that no such quote follows starts a word.
+ * A related term field counts as its target field (`targets`), because its clause is in the row of that field.
  * Used for the skeleton rows while the condition is parsed, so that the bar has its height before the tree arrives.
  */
-export const estimatedRows = (q: string): number => {
+export const estimatedRows = (q: string, targets: Record<string, string> = {}): number => {
   const unquoted = q.replace(/"(?:[^"\\]|\\.)*"|(?<![^\s:()[\]"{}^~*?/])'(?:[^'\\]|\\.|'(?=[^\s)]))*'(?![^\s)])/g, '""')
-  const fields = [...unquoted.matchAll(/(?:^|[\s(])([A-Za-z_]\w*):/g)].map((match) => match[1])
+  const fields = [...unquoted.matchAll(/(?:^|[\s(])([A-Za-z_]\w*):/g)].map((match) => match[1] ?? "").map((field) => (Object.hasOwn(targets, field) ? targets[field] : field))
   return Math.max(1, new Set(fields).size)
 }
 
@@ -215,9 +239,11 @@ export const ConditionBar = ({ q, condition, onShare, onApi, exportMenu }: Condi
   // SRA Experiments under the condition. The request sets `limit` to 1, because only the total is used.
   const experiments = useDistribution({ field: "library_strategy", q, unit: "sra-experiment", selfExclusion: false, limit: 1 }, readable)
   const projects = useProjects({ q, selfExclusion: false, sort: "biosampleCount:desc", page: 1, perPage: 1 }, readable)
-  const groups = conditionGroups(condition.ast, condition.selected, condition.keywordText)
   const dataset = useDataset()
   const termFields = new Set(dataset.data?.dslFields.filter((field) => field.kind === "term").map((field) => field.name))
+  const related = relatedFields(dataset.data)
+  const targets = relatedTargets(related)
+  const groups = conditionGroups(condition.ast, condition.selected, condition.keywordText, targets)
 
   const apply = async () => {
     const text = draft.trim()
@@ -256,11 +282,11 @@ export const ConditionBar = ({ q, condition, onShare, onApi, exportMenu }: Condi
                   <ErrorNotice {...loadFailureProps(condition.parseError, "load the condition", condition.retryParse)} />
                 )
               ) : condition.parsing && q ? (
-                <SkeletonRows count={estimatedRows(q)} />
+                <SkeletonRows count={estimatedRows(q, targets)} />
               ) : groups.length === 0 ? (
                 <div className="flex min-h-7 items-center px-1 text-fs-body-sm text-ink-soft">No condition. All entries of the dataset are shown.</div>
               ) : (
-                <Tree groups={groups} condition={condition} termFields={termFields} />
+                <Tree groups={groups} condition={condition} termFields={termFields} related={related} />
               )
             ) : (
               <div className="px-1">

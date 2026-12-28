@@ -402,7 +402,7 @@ class TestEntries:
     def test_an_entry_item_without_a_condition_has_no_related_terms(self, client: TestClient) -> None:
         assert all(item["relatedTerms"] == [] for item in entry_items(client, None))
 
-    def test_the_entry_of_a_biosample_lists_every_related_term_of_the_biosample_with_its_clause(
+    def test_the_entry_of_a_biosample_lists_every_related_term_with_the_clauses_of_its_term_and_its_field(
         self, client: TestClient, synthetic: Synthetic, related: set[RelatedTerm]
     ) -> None:
         population = _population(synthetic)
@@ -413,11 +413,29 @@ class TestEntries:
             assert [{k: v for k, v in term.items() if k != "clauses"} for term in body["relatedTerms"]] == expected
             assert all("satisfiedClauses" not in term for term in body["relatedTerms"])
             for term in body["relatedTerms"]:
-                assert term["clauses"] == [{"field": term["field"], "value": term["termId"]}]
-                q = client.post("/api/dsl/select", json={"q": None, "clauses": term["clauses"]}).json()["dsl"]
-                assert count(client, f"{q} AND {accession}") == (1 if accession in population else 0)
+                target, name, term_id = TARGET_OF[term["field"]], term["field"], term["termId"]
+                assert term["clauses"] == [{"field": target, "value": term_id}, {"field": name, "value": term_id}]
+                selected = client.post("/api/dsl/select", json={"q": None, "clauses": term["clauses"]}).json()
+                assert selected["dsl"] == f'{target}:"{term_id}" OR {name}:"{term_id}"'
+                assert selected["selected"] == term["clauses"]
+                assert count(client, f"({selected['dsl']}) AND {accession}") == (1 if accession in population else 0)
             with_related += bool(expected)
         assert 0 < with_related < len(synthetic.accessions)
+
+    def test_the_clauses_of_a_related_term_of_an_entry_are_the_clauses_of_the_element_of_its_term_with_its_field(
+        self, client: TestClient, synthetic: Synthetic, related: set[RelatedTerm]
+    ) -> None:
+        checked: set[tuple[str, str]] = set()
+        for accession in sorted({b for b, _, _, _ in related}):
+            for term in client.get(f"/api/entries/biosample/{accession}").json()["relatedTerms"]:
+                case = (term["field"], term["termId"])
+                if case in checked:
+                    continue
+                checked.add(case)
+                params = {"field": TARGET_OF[term["field"]], "elements": term["termId"], "related": term["field"]}
+                element = client.get("/api/distribution", params=params).json()["elements"][0]
+                assert term["clauses"] == element["clauses"]
+        assert {name for name, _ in checked} == set(FIELD_ORDER)
 
     def test_a_related_term_of_an_entry_agrees_with_the_annotation_terms_of_its_target_field(
         self, client: TestClient, synthetic: Synthetic

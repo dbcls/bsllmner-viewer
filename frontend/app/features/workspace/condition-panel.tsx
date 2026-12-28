@@ -1,16 +1,17 @@
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react"
 
 import { failureMessage, loadFailureProps } from "~/lib/api/client"
 import { queryFailed, useDataset, useDistribution } from "~/lib/api/queries"
-import type { Clause } from "~/lib/api/types"
+import type { Clause, Element, TermElement } from "~/lib/api/types"
 import { ASSAY_ROWS } from "~/lib/assays"
 import { type DateRange, enteredRange, isoDate, RECENT_YEARS, recentRange, recentYearsOf } from "~/lib/date-range"
 import { formatCount } from "~/lib/format"
-import { fieldLabel, fieldOfStatusField, GROUP_LABELS, organismLabel, statusFieldOf,type StatusGroup } from "~/lib/labels"
-import { ACTION_ICON, Button, Caption, CheckboxRow, Clickable, cn, ErrorNotice,FieldChip, HelpHint, PaneHeading, Select, Skeleton, TextInput } from "~/ui"
+import { fieldLabel, fieldOfStatusField, GROUP_LABELS, NO_TERM, organismLabel, statusFieldOf,type StatusGroup } from "~/lib/labels"
+import { type RelatedField, relatedFieldLabel, relatedFields, relatedFieldsOf, relatedTargets } from "~/lib/related-terms"
+import { ACTION_ICON, Button, Caption, CheckboxRow, Clickable, cn, ErrorNotice,FieldChip, HelpHint, PaneHeading, Select, Skeleton, TextInput, Toggle } from "~/ui"
 
 import { AssayTag } from "./assay-tags"
-import { clauseLabel, clausesOfField } from "./ast"
+import { clauseLabel, clausesOfField, relatedClausesOf } from "./ast"
 import type { Condition } from "./use-condition"
 
 type ConditionPanelProps = {
@@ -24,9 +25,9 @@ type ConditionPanelProps = {
 const ORGANISM_MIN_SHARE = 0.01
 
 /**
- * The condition inputs: terms per field, assay, organism, publication year, annotation status, and text matches. The
- * counts beside the assays and organisms are BioSamples whatever the counting unit of the views, because a condition is
- * built in BioSamples.
+ * The condition inputs: terms per field, each with the related term fields of its field, assay, organism, publication
+ * year, annotation status, and text matches. The counts beside the related term fields, the assays, and the organisms are
+ * BioSamples whatever the counting unit of the views, because a condition is built in BioSamples.
  */
 export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps) => {
   const dataset = useDataset()
@@ -69,6 +70,8 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
 
   // The terms of the condition, in the order of the dataset's fields.
   const terms = fields.flatMap((field) => clausesOfField(selected, field.name))
+  const related = relatedFields(dataset.data)
+  const targets = relatedTargets(related)
 
   return (
     <aside className="w-sidebar shrink-0 border-r border-border-soft bg-surface px-4 pt-3.5 pb-6 text-fs-body-sm">
@@ -80,14 +83,30 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
         </Button>
         {terms.length > 0 && (
           <div className="mt-2 flex flex-col gap-1">
-            {terms.map((clause) => (
-              <FieldChip
-                key={`${clause.field}:${clause.value}`}
-                field={fieldLabel(clause.field)}
-                value={clauseLabel(clause, condition.labels)}
-                onRemove={() => void condition.remove([clause])}
-              />
-            ))}
+            {terms.map((clause) => {
+              const label = clauseLabel(clause, condition.labels)
+              // The BioSamples without a term of a field have no term for a related term field to give.
+              const switches = clause.value === undefined || clause.value === NO_TERM ? [] : relatedFieldsOf(related, clause.field)
+              return (
+                <Fragment key={`${clause.field}:${clause.value}`}>
+                  <FieldChip
+                    field={fieldLabel(clause.field)}
+                    value={label}
+                    onRemove={() => void condition.remove([clause, ...relatedClausesOf(clause, selected, targets)])}
+                  />
+                  {switches.length > 0 && (
+                    <RelatedSwitches
+                      clause={clause}
+                      term={label}
+                      fields={switches}
+                      elements={terms.flatMap((other) => (other.field === clause.field && other.value !== undefined && other.value !== NO_TERM ? [other.value] : [])).join(",")}
+                      q={q}
+                      condition={condition}
+                    />
+                  )}
+                </Fragment>
+              )
+            })}
           </div>
         )}
       </Section>
@@ -151,6 +170,66 @@ export const ConditionPanel = ({ q, condition, onAddTerm }: ConditionPanelProps)
       </Section>
     </aside>
   )
+}
+
+type RelatedSwitchesProps = {
+  /** The clause of the term in the condition. */
+  clause: Clause
+  /** The label of the term. */
+  term: string
+  /** The related term fields of the field of the term. */
+  fields: RelatedField[]
+  /** Every term of the field in the condition, joined with commas. One request per related term field counts all of them. */
+  elements: string
+  q: string | null
+  condition: Condition
+}
+
+/**
+ * The related term fields of a term of the condition, under the term. Each is a switch that adds the clause on the
+ * related term field with the term to the condition, or removes the clause.
+ */
+const RelatedSwitches = ({ fields, ...term }: RelatedSwitchesProps) => (
+  <div className="mb-1.5 ml-2 flex flex-col gap-1">
+    <Caption>Related</Caption>
+    {fields.map((field) => (
+      <RelatedSwitch key={field.name} field={field} {...term} />
+    ))}
+  </div>
+)
+
+/**
+ * The switch of one related term field of a term. The count beside the switch is what the related term field adds to the
+ * annotations of the term: the BioSamples of the condition that have the term only as a related term of the field. The
+ * count is the same whether the switch is on or off, and excludes the condition on the field of the term, as the other
+ * counts of the panel do.
+ */
+const RelatedSwitch = ({ field, clause, term, elements, q, condition }: Omit<RelatedSwitchesProps, "fields"> & { field: RelatedField }) => {
+  const counts = useDistribution({ field: field.targetField, q, unit: "biosample", selfExclusion: true, elements, related: field.name }, !condition.parseError)
+  const value = clause.value ?? ""
+  const related: Clause = { field: field.name, value }
+  const label = relatedFieldLabel(field)
+  return (
+    <Toggle
+      label={label}
+      name={`${label} for ${term}`}
+      checked={condition.isSelected([related])}
+      onChange={() => void condition.toggle([related])}
+      count={addedCount(counts.data?.elements, value, queryFailed(counts) || Boolean(condition.parseError))}
+      countBusy={counts.isPlaceholderData && !condition.parseError}
+    />
+  )
+}
+
+/**
+ * What a related term field adds to a term, as the api counts it: a skeleton while the count loads, and a dash when the
+ * count could not be loaded. The counts of the previous condition have no count for a term that the previous condition
+ * did not have, so such a term has a skeleton until the counts of the new condition arrive.
+ */
+const addedCount = (elements: (Element | TermElement)[] | undefined, value: string, failed: boolean): ReactNode => {
+  if (elements === undefined) return failed ? "–" : <Skeleton className="w-10" />
+  const element = elements.find((each) => each.value === value)
+  return element !== undefined && "relatedCount" in element ? `+${formatCount(element.relatedCount)}` : <Skeleton className="w-10" />
 }
 
 /**

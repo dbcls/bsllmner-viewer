@@ -13,6 +13,14 @@ describe("estimatedRows", () => {
     expect(estimatedRows("disease:MONDO:0007254")).toBe(1)
   })
 
+  it("counts a related term field as its target field", () => {
+    const targets = { disease_from_cell_line: "disease", tissue_from_disease: "tissue" }
+    const q = '(disease:"MONDO:1" OR disease_from_cell_line:"MONDO:1") AND (tissue:"UBERON:1" OR tissue_from_disease:"UBERON:1") AND organism_id:9606'
+    expect(estimatedRows(q, targets)).toBe(3)
+    expect(estimatedRows(q)).toBe(5)
+    expect(estimatedRows('constructor:"x" AND toString:"y"', targets)).toBe(2)
+  })
+
   it("gives at least one row, also for keywords without a field", () => {
     expect(estimatedRows("liver cancer")).toBe(1)
   })
