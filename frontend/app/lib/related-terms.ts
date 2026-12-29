@@ -92,10 +92,11 @@ export const relatedTermsIn = <T extends BioSampleRelatedTerm>(terms: readonly T
 const CELLOSAURUS = "Cellosaurus, through TogoID"
 const CELL_ONTOLOGY = "Cell Ontology, through TogoID"
 const MONDO = "Mondo, through TogoID"
+const MONDO_AND_NCIT = "Mondo and NCI Thesaurus, through TogoID"
 
 /**
  * What each related term field of the build package means: what the annotation term (`source`) is to the related term,
- * and the database that states the relation. The api names the source field and the target field of a related term
+ * and the databases that state the relation. The api names the source field and the target field of a related term
  * field, and does not describe its meaning. A related term field that is not listed here is shown without these two
  * lines.
  */
@@ -105,7 +106,7 @@ export const RELATED_FIELD_MEANINGS: Record<string, { relation: (source: string)
   tissue_from_cell_line_disease: { relation: (source) => `The disease of ${source} is observed in this tissue`, source: CELLOSAURUS },
   cell_type_from_cell_line: { relation: (source) => `${source} was derived from this cell type`, source: CELLOSAURUS },
   tissue_from_cell_type: { relation: (source) => `${source} is part of this tissue`, source: CELL_ONTOLOGY },
-  tissue_from_disease: { relation: (source) => `${source} occurs in this tissue`, source: MONDO },
+  tissue_from_disease: { relation: (source) => `${source} occurs in this tissue`, source: MONDO_AND_NCIT },
   cell_type_from_disease: { relation: (source) => `${source} occurs in this cell type`, source: MONDO },
 }
 

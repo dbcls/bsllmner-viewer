@@ -135,7 +135,7 @@ describe("relatedOrigin", () => {
     ["tissue_from_cell_line_disease", "MCF-7", "The disease of MCF-7 is observed in this tissue", "Cellosaurus, through TogoID"],
     ["cell_type_from_cell_line", "Hep-G2", "Hep-G2 was derived from this cell type", "Cellosaurus, through TogoID"],
     ["tissue_from_cell_type", "hepatocyte", "hepatocyte is part of this tissue", "Cell Ontology, through TogoID"],
-    ["tissue_from_disease", "breast cancer", "breast cancer occurs in this tissue", "Mondo, through TogoID"],
+    ["tissue_from_disease", "breast cancer", "breast cancer occurs in this tissue", "Mondo and NCI Thesaurus, through TogoID"],
     ["cell_type_from_disease", "leukemia", "leukemia occurs in this cell type", "Mondo, through TogoID"],
   ])("says what the annotation term is to a related term of %s, and where the relation comes from", (field, source, relation, database) => {
     expect(origin(field, source)).toMatchObject({ relation, source: database })

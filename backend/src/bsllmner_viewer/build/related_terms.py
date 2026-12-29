@@ -44,7 +44,9 @@ RELATED_TERM_FIELDS: tuple[RelatedTermField, ...] = (
     ),
     RelatedTermField("cell_type_from_cell_line", "cell_line", "cell_type", ("cellosaurus,cl",)),
     RelatedTermField("tissue_from_cell_type", "cell_type", "tissue", ("cl,uberon",)),
-    RelatedTermField("tissue_from_disease", "disease", "tissue", ("mondo,uberon",)),
+    RelatedTermField(
+        "tissue_from_disease", "disease", "tissue", ("mondo,uberon", "mondo,ncit_disease,ncit_tissue,uberon")
+    ),
     RelatedTermField("cell_type_from_disease", "disease", "cell_type", ("mondo,cl",)),
 )
 

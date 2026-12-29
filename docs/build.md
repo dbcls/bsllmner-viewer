@@ -123,13 +123,14 @@ The related term data gives, for each related term field ([data-model.md](data-m
 | `tissue_from_cell_line_disease` | `cell_line` | `tissue` | The disease of the cell line is observed in the tissue. | `cellosaurus,ncit_disease,ncit_tissue,uberon` |
 | `cell_type_from_cell_line` | `cell_line` | `cell_type` | The cell line was derived from the cell type. | `cellosaurus,cl` |
 | `tissue_from_cell_type` | `cell_type` | `tissue` | The cell type is part of the tissue. | `cl,uberon` |
-| `tissue_from_disease` | `disease` | `tissue` | The disease occurs in the tissue. | `mondo,uberon` |
+| `tissue_from_disease` | `disease` | `tissue` | The disease occurs in the tissue. | `mondo,uberon` and `mondo,ncit_disease,ncit_tissue,uberon` |
 | `cell_type_from_disease` | `disease` | `cell_type` | The disease occurs in the cell type. | `mondo,cl` |
 
 - The name of a related term field has the form `<target field>_from_<source field>`, with a suffix if several fields have the same source field and the same target field. The name is also the name of the field in the condition DSL ([api.md](api.md#fields)).
+- If a related term field has several routes, then the data of the field is the union of the results of the routes. The rules of [data-model.md](data-model.md#related-terms) therefore apply to the terms of all the routes together. For example, if one route gives kidney for a disease and another route gives nephron tubule, then build keeps only nephron tubule.
 - `tissue_from_cell_line_origin` uses only the tissues that Cellosaurus records as in situ, and not the tissues that Cellosaurus records as metastatic sites, because a metastatic site is not the tissue that the cell line belongs to. `tissue_from_cell_line_disease` gives the tissue of such a cell line through the disease of the cell line.
 - `tissue_from_cell_type` uses only the TogoID table in which a cell type is part of a tissue. TogoID also has a table in which a tissue has a cell type as a part. That table links a cell type that occurs in many organs, such as fibroblast, to each of these organs. Therefore, that table cannot tell the tissue of a BioSample from its cell type.
-- The TogoID tables between two ontologies already give the terms of a term to the descendants of the term. Therefore, build does not follow the term hierarchy of the source field.
+- The TogoID tables between two ontologies already give the terms of a term to the descendants of the term. Therefore, build does not follow the term hierarchy of the source field. The route of `tissue_from_disease` through the NCI Thesaurus (NCIt) is an exception. This route gives tissues only to the diseases that NCIt links to a tissue, so a disease can lack a tissue that the route gives to an ancestor of the disease.
 
 The related term data is one TSV file without a header line. Each line has three columns: the name of a related term field, a term ID of the source field, and a term ID of the target field, for example `disease_from_cell_line`, `CVCL:0031`, and `MONDO:0004953`. `bsllmner-viewer-build related-terms` writes the file for the annotation terms of a store ([operations.md](operations.md#getting-the-related-term-data)).
 

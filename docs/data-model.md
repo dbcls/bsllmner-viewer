@@ -133,7 +133,7 @@ For each annotation term of a BioSample in the source field, the data of a relat
 
 By the second rule, the annotation of the target field has priority over a related term. For example, assume that the cell line of a BioSample is MCF-7. If the disease of the BioSample is adenocarcinoma, then invasive ductal breast carcinoma is a related term of the BioSample, because adenocarcinoma is an ancestor of invasive ductal breast carcinoma. In this case, the annotation is only less specific than the related term. If the disease of the BioSample is hepatocellular carcinoma, then the BioSample has no related term in the disease field, because the two terms do not agree.
 
-- Build reads the data only for the annotation term itself, and not for the ancestors of the annotation term, because the data already gives the terms of an ancestor to its descendants ([build.md](build.md#related-term-data)).
+- Build reads the data only for the annotation term itself, and not for the ancestors of the annotation term ([build.md](build.md#related-term-data)).
 - A related term is not an annotation. A related term has no status and no evidence, and a clause on the target field or on its status does not read the related term. For example, `disease:no_term` is true for a BioSample that has only related terms in the disease field. The searchable text does not have the labels of related terms.
 
 ## Condition evaluation

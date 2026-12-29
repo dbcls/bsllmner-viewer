@@ -21,9 +21,12 @@ DISEASE_ORPHANET = "cellosaurus,orphanet_phenotype,mondo"
 TISSUE_ORIGIN = "cellosaurus,TIO_000150,uberon"
 TISSUE_DISEASE = "cellosaurus,ncit_disease,ncit_tissue,uberon"
 DISEASE_TISSUE = "mondo,uberon"
+DISEASE_TISSUE_NCIT = "mondo,ncit_disease,ncit_tissue,uberon"
 # The routes of the related term fields whose source field and target field are fields of the synthetic dataset, which
 # has no cell type field.
-SYNTHETIC_ROUTES = {DISEASE_NCIT, DISEASE_ORPHANET, TISSUE_ORIGIN, TISSUE_DISEASE, DISEASE_TISSUE}
+SYNTHETIC_ROUTES = {DISEASE_NCIT, DISEASE_ORPHANET, TISSUE_ORIGIN, TISSUE_DISEASE, DISEASE_TISSUE, DISEASE_TISSUE_NCIT}
+# The routes whose source field is the disease field.
+DISEASE_ROUTES = {DISEASE_TISSUE, DISEASE_TISSUE_NCIT}
 
 
 def _relations() -> dict[str, dict[str, list[str]]]:
@@ -33,6 +36,8 @@ def _relations() -> dict[str, dict[str, list[str]]]:
         TISSUE_ORIGIN: {"CVCL:0027": ["UBERON:0002107"]},
         TISSUE_DISEASE: {},
         DISEASE_TISSUE: {"MONDO:0005061": ["UBERON:0002048", "UBERON:0000061"]},
+        # A pair that the other route of the field also gives, and a disease that only this route gives a tissue to.
+        DISEASE_TISSUE_NCIT: {"MONDO:0005061": ["UBERON:0002048"], "MONDO:0005148": ["UBERON:0000178"]},
     }
 
 
@@ -43,6 +48,7 @@ EXPECTED_LINES = [
     "tissue_from_cell_line_origin\tCVCL:0027\tUBERON:0002107",
     "tissue_from_disease\tMONDO:0005061\tUBERON:0000061",
     "tissue_from_disease\tMONDO:0005061\tUBERON:0002048",
+    "tissue_from_disease\tMONDO:0005148\tUBERON:0000178",
 ]
 
 
@@ -71,12 +77,14 @@ def test_write_related_terms_writes_one_line_for_each_pair_in_the_order_of_the_f
 ) -> None:
     cell_lines = _annotation_terms(synthetic, "cell_line")
     assert {"CVCL:0027", "CVCL:0031"} <= set(cell_lines)
-    assert "MONDO:0005061" in _annotation_terms(synthetic, "disease")
+    diseases = _annotation_terms(synthetic, "disease")
+    assert {"MONDO:0005061", "MONDO:0005148"} <= set(diseases)
     togoid_api.relations = _relations()
     out = tmp_path / "new" / "related-terms.tsv"
     counts = write_related_terms(store_path, out)
     assert out.read_text(encoding="utf-8") == "".join(line + "\n" for line in EXPECTED_LINES)
     assert counts["disease_from_cell_line"] == {"terms": len(cell_lines), "terms_with_related_terms": 2, "lines": 3}
+    assert counts["tissue_from_disease"] == {"terms": len(diseases), "terms_with_related_terms": 2, "lines": 3}
     assert counts["tissue_from_cell_line_disease"] == {
         "terms": len(cell_lines),
         "terms_with_related_terms": 0,
@@ -99,9 +107,10 @@ def test_write_related_terms_asks_each_route_for_the_annotation_terms_of_its_sou
     assert len(cell_lines) >= 2
     # A request for a field that the dataset does not have, such as the cell type, gets status 400 from the stand-in.
     assert togoid_api.routes() == SYNTHETIC_ROUTES
-    for route in SYNTHETIC_ROUTES - {DISEASE_TISSUE}:
+    for route in SYNTHETIC_ROUTES - DISEASE_ROUTES:
         assert togoid_api.ids(route) == cell_lines
-    assert togoid_api.ids(DISEASE_TISSUE) == _annotation_terms(synthetic, "disease")
+    for route in DISEASE_ROUTES:
+        assert togoid_api.ids(route) == _annotation_terms(synthetic, "disease")
 
 
 def test_write_related_terms_does_not_replace_a_file_and_does_not_ask_the_api(
@@ -126,12 +135,13 @@ def test_write_related_terms_with_an_output_directory_that_it_cannot_make_fails_
     assert togoid_api.requests == []
 
 
+@pytest.mark.parametrize("failing", [DISEASE_TISSUE, DISEASE_TISSUE_NCIT])
 def test_write_related_terms_when_the_api_fails_on_one_route_writes_no_file(
-    store_path: Path, tmp_path: Path, togoid_api: FakeTogoId
+    store_path: Path, tmp_path: Path, togoid_api: FakeTogoId, failing: str
 ) -> None:
-    togoid_api.relations = {route: pairs for route, pairs in _relations().items() if route != DISEASE_TISSUE}
+    togoid_api.relations = {route: pairs for route, pairs in _relations().items() if route != failing}
     out = tmp_path / "new" / "related-terms.tsv"
-    with pytest.raises(BuildError, match="rejected the route mondo,uberon"):
+    with pytest.raises(BuildError, match=f"rejected the route {re.escape(failing)}: "):
         write_related_terms(store_path, out)
     assert _files(out.parent) == []
 
@@ -164,18 +174,23 @@ def test_fetch_related_terms_skips_a_field_whose_source_or_target_is_not_a_field
     assert togoid_api.requests == []
 
 
+@pytest.mark.parametrize("route", [DISEASE_TISSUE, DISEASE_TISSUE_NCIT])
 @pytest.mark.parametrize("target", ["0002107", "UBERON:", "UBERON:0002107\tx", "UBERON 0002107", ""])
-def test_fetch_related_terms_with_a_target_id_that_is_not_a_curie_fails(togoid_api: FakeTogoId, target: str) -> None:
-    togoid_api.relations = {DISEASE_TISSUE: {"MONDO:0007254": ["UBERON:0000310", target]}}
+def test_fetch_related_terms_with_a_target_id_that_is_not_a_curie_fails(
+    togoid_api: FakeTogoId, target: str, route: str
+) -> None:
+    togoid_api.relations = {each: {} for each in DISEASE_ROUTES}
+    togoid_api.relations[route] = {"MONDO:0007254": ["UBERON:0000310", target]}
     with pytest.raises(BuildError, match="is not a CURIE"):
         fetch_related_terms({"disease": ["MONDO:0007254"], "tissue": []})
 
 
 def test_fetch_related_terms_does_not_ask_for_an_annotation_term_that_is_not_a_curie(togoid_api: FakeTogoId) -> None:
-    togoid_api.relations = {DISEASE_TISSUE: {"MONDO:0007254": ["UBERON:0000310"]}}
+    togoid_api.relations = {DISEASE_TISSUE: {"MONDO:0007254": ["UBERON:0000310"]}, DISEASE_TISSUE_NCIT: {}}
     rows, counts = fetch_related_terms({"disease": ["MONDO:0007254", "no colon", "a b:c"], "tissue": []})
     assert rows == [("tissue_from_disease", "MONDO:0007254", "UBERON:0000310")]
-    assert togoid_api.ids(DISEASE_TISSUE) == ["MONDO:0007254"]
+    for route in DISEASE_ROUTES:
+        assert togoid_api.ids(route) == ["MONDO:0007254"]
     assert counts["tissue_from_disease"]["terms"] == 1
 
 
@@ -187,7 +202,7 @@ def test_cli_related_terms_writes_the_file_and_prints_the_counts_of_each_field(
     assert main(["related-terms", "--store", str(store_path), "--out", str(out)]) == 0
     assert out.read_text(encoding="utf-8").splitlines() == EXPECTED_LINES
     printed = json.loads(capsys.readouterr().out)
-    assert printed["tissue_from_disease"]["lines"] == 2
+    assert printed["tissue_from_disease"]["lines"] == 3
     assert sum(count["lines"] for count in printed.values()) == len(EXPECTED_LINES)
 
 
